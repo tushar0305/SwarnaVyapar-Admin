@@ -26,19 +26,37 @@ function isNextServerAction(request: NextRequest): boolean {
   return request.method === 'POST' && Boolean(request.headers.get('next-action'));
 }
 
+/** Keep refreshed Supabase cookies on redirects; dropping them logs the user out. */
+function copySessionCookies(from: NextResponse, to: NextResponse) {
+  from.cookies.getAll().forEach((cookie) => {
+    to.cookies.set(cookie);
+  });
+  for (const key of ['cache-control', 'expires', 'pragma'] as const) {
+    const value = from.headers.get(key);
+    if (value) to.headers.set(key, value);
+  }
+  return to;
+}
+
 /**
  * Auth denials for document navigations use redirects.
  * Redirecting a Server Action POST breaks the action protocol and surfaces
  * "An unexpected response was received from the server" in the browser.
  */
-function denyAccess(request: NextRequest, path: '/login' | '/unauthorized') {
+function denyAccess(
+  request: NextRequest,
+  path: '/login' | '/unauthorized',
+  from?: NextResponse
+) {
   if (isNextServerAction(request)) {
-    return NextResponse.json(
+    const denied = NextResponse.json(
       { error: path === '/login' ? 'Unauthenticated' : 'Forbidden' },
       { status: path === '/login' ? 401 : 403 }
     );
+    return from ? copySessionCookies(from, denied) : denied;
   }
-  return NextResponse.redirect(new URL(path, request.url));
+  const redirect = NextResponse.redirect(new URL(path, request.url));
+  return from ? copySessionCookies(from, redirect) : redirect;
 }
 
 /** Next.js 16+ proxy (replaces deprecated middleware.ts convention). */
@@ -51,9 +69,7 @@ export async function proxy(request: NextRequest) {
   }
 
   let response = NextResponse.next({
-    request: {
-      headers: request.headers,
-    },
+    request,
   });
 
   const publicPaths = ['/login', '/unauthorized'];
@@ -93,7 +109,7 @@ export async function proxy(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
@@ -101,34 +117,43 @@ export async function proxy(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options)
           );
+          Object.entries(headers ?? {}).forEach(([key, value]) =>
+            response.headers.set(key, value)
+          );
         },
       },
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Do not run code between createServerClient and getClaims().
+  // getClaims() verifies the JWT and refreshes a near-expiry session so
+  // Server Components see a valid access token and do not race the same
+  // single-use refresh token.
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const userId =
+    !claimsError && typeof claimsData?.claims?.sub === 'string'
+      ? claimsData.claims.sub
+      : null;
 
-  if (!user && !isPublicPath) {
-    return denyAccess(request, '/login');
+  if (!userId && !isPublicPath) {
+    return denyAccess(request, '/login', response);
   }
 
-  if (user && request.nextUrl.pathname === '/login') {
+  if (userId && request.nextUrl.pathname === '/login') {
     if (isNextServerAction(request)) {
-      // Allow login-page actions (e.g. stampAdminSession) to finish; the
-      // client navigates after the action resolves.
       return response;
     }
-    return NextResponse.redirect(new URL('/overview', request.url));
+    return copySessionCookies(
+      response,
+      NextResponse.redirect(new URL('/overview', request.url))
+    );
   }
 
-  if (user && !isPublicPath) {
+  if (userId && !isPublicPath) {
     const timeoutSec = adminSessionTimeoutSeconds();
     if (timeoutSec > 0) {
       const secret = sessionSigningSecret();
       if (!secret) {
-        // Misconfigured production: do not bounce a valid Supabase session.
         console.error(
           '[proxy] ADMIN_SESSION_SECRET missing; idle timeout is inactive'
         );
@@ -137,42 +162,40 @@ export async function proxy(request: NextRequest) {
         const startedAt = await verifyAdminSession(raw, secret);
 
         if (raw && startedAt == null) {
-          // Present but forged/tampered — force re-login.
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' });
           if (isNextServerAction(request)) {
             const cleared = NextResponse.json(
               { error: 'Session expired' },
               { status: 401 }
             );
             cleared.cookies.delete(ADMIN_SESSION_COOKIE);
-            return cleared;
+            return copySessionCookies(response, cleared);
           }
           const login = NextResponse.redirect(new URL('/login', request.url));
           login.cookies.delete(ADMIN_SESSION_COOKIE);
-          return login;
+          return copySessionCookies(response, login);
         }
 
-        if (startedAt == null) {
-          // Missing idle cookie (common right after login / soft nav). Mint one
-          // instead of signing the user out — that caused login→overview→login loops.
+        if (startedAt == null || !isAdminSessionExpired(startedAt, timeoutSec)) {
+          // Missing cookie: mint. Valid cookie: slide the idle window on activity.
           response.cookies.set(
             ADMIN_SESSION_COOKIE,
             await signAdminSession(Date.now(), secret),
             IDLE_SESSION_COOKIE
           );
-        } else if (isAdminSessionExpired(startedAt, timeoutSec)) {
-          await supabase.auth.signOut();
+        } else {
+          await supabase.auth.signOut({ scope: 'local' });
           if (isNextServerAction(request)) {
             const cleared = NextResponse.json(
               { error: 'Session expired' },
               { status: 401 }
             );
             cleared.cookies.delete(ADMIN_SESSION_COOKIE);
-            return cleared;
+            return copySessionCookies(response, cleared);
           }
           const login = NextResponse.redirect(new URL('/login', request.url));
           login.cookies.delete(ADMIN_SESSION_COOKIE);
-          return login;
+          return copySessionCookies(response, login);
         }
       }
     }
@@ -180,12 +203,12 @@ export async function proxy(request: NextRequest) {
     const { data: admin, error } = await supabase
       .from('super_admins')
       .select('id, is_active')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .eq('is_active', true)
       .single();
 
     if (error || !admin) {
-      return denyAccess(request, '/unauthorized');
+      return denyAccess(request, '/unauthorized', response);
     }
   }
 

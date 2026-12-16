@@ -128,6 +128,7 @@ function NavLinks({
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    prefetch={false}
                     onClick={onNavigate}
                     title={expanded ? undefined : item.name}
                     aria-current={active ? 'page' : undefined}

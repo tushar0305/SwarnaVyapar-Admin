@@ -60,19 +60,22 @@ export const requireSuperAdmin = cache(async (): Promise<SuperAdmin> => {
 
   const supabase = await createServerClient();
 
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  // Proxy already refreshed cookies. getClaims verifies the JWT without a
+  // second refresh race against the single-use refresh token.
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const userId =
+    !claimsError && typeof claimsData?.claims?.sub === 'string'
+      ? claimsData.claims.sub
+      : null;
 
-  if (authError || !user) {
+  if (!userId) {
     redirect('/login');
   }
 
   const { data: admin, error } = await supabase
     .from('super_admins')
     .select('*')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .eq('is_active', true)
     .single();
 
@@ -108,17 +111,19 @@ export async function stampAdminSession(): Promise<void> {
   if (!secret) return;
 
   const supabase = await createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const userId =
+    !claimsError && typeof claimsData?.claims?.sub === 'string'
+      ? claimsData.claims.sub
+      : null;
+  if (!userId) {
     throw new Error('Session was not established. Try signing in again.');
   }
 
   const { data: admin } = await supabase
     .from('super_admins')
     .select('id')
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .eq('is_active', true)
     .maybeSingle();
   if (!admin) {

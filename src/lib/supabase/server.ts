@@ -11,13 +11,14 @@ export async function createServerClient() {
       getAll() {
         return cookieStore.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, _headers) {
         try {
           cookiesToSet.forEach(({ name, value, options }) =>
             cookieStore.set(name, value, options)
           );
         } catch {
-          // Server Component context - can't set cookies
+          // Server Component context - can't set cookies.
+          // Proxy already refreshed and forwarded the session.
         }
       },
     },

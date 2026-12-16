@@ -42,7 +42,7 @@ export default function LoginPage() {
           .single();
 
         if (adminError || !admin) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' });
           toast.error('You do not have super admin access');
           return;
         }

@@ -33,7 +33,11 @@ export function Metric({
   );
   if (!href) return body;
   return (
-    <Link href={href} className="block h-full min-w-0 w-full focus-visible:rounded-lg">
+    <Link
+      href={href}
+      prefetch={false}
+      className="block h-full min-w-0 w-full focus-visible:rounded-lg"
+    >
       {body}
     </Link>
   );

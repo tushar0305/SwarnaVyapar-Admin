@@ -45,7 +45,7 @@ export function AdminHeader({
   async function handleLogout() {
     try {
       const supabase = createClient();
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
       toast.success('Logged out successfully');
       router.push('/login');
       router.refresh();
@@ -88,6 +88,7 @@ export function AdminHeader({
 
           <Link
             href="/overview"
+            prefetch={false}
             className={cn('flex min-w-0 items-center gap-2.5', !pinned && 'lg:gap-0')}
             aria-label="SwarnaVyapar Admin home"
           >

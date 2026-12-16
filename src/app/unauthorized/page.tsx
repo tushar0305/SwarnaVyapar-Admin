@@ -15,7 +15,7 @@ export default function UnauthorizedPage() {
     setLoading(true);
     try {
       const supabase = createClient();
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
       await clearAdminSession();
     } finally {
       // Full navigation so proxy sees cleared session (Link to /login would bounce to /overview)

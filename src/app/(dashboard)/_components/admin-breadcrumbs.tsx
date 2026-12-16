@@ -119,6 +119,7 @@ export function AdminBreadcrumbs({ className }: { className?: string }) {
               {index === 0 && crumb.href ? (
                 <Link
                   href={crumb.href}
+                  prefetch={false}
                   className="grid size-7 shrink-0 place-items-center rounded-md text-ink-500 transition hover:bg-ink-50 hover:text-ink-900"
                   aria-label="Overview"
                   title="Overview"
@@ -128,6 +129,7 @@ export function AdminBreadcrumbs({ className }: { className?: string }) {
               ) : crumb.href ? (
                 <Link
                   href={crumb.href}
+                  prefetch={false}
                   className="truncate rounded-md px-1.5 py-0.5 text-ink-500 transition hover:bg-ink-50 hover:text-ink-900"
                 >
                   {crumb.label}

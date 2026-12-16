@@ -27,6 +27,7 @@ function ShopRow({
       <div className="min-w-0">
         <Link
           href={`/shops/${shop.id}`}
+          prefetch={false}
           className="block truncate font-medium text-ink-900 hover:text-gold-700"
         >
           {shop.name}
@@ -60,6 +61,7 @@ function StatTile({
   return (
     <Link
       href={href}
+      prefetch={false}
       className={`flex h-full min-h-[5.5rem] flex-col rounded-lg border bg-white px-3.5 py-3 transition hover:border-gold-400 ${
         tone === 'attention' ? 'border-amber-300' : 'border-ink-100'
       }`}

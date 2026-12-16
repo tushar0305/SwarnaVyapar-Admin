@@ -133,8 +133,8 @@ export function isAdminSessionExpired(
 }
 
 /**
- * Idle timeout in seconds.
- * Default 30 minutes. Set ADMIN_SESSION_TIMEOUT=0 to disable.
+ * Idle timeout in seconds. The proxy slides this window on authenticated activity.
+ * Default 30 minutes of inactivity. Set ADMIN_SESSION_TIMEOUT=0 to disable.
  * Missing/invalid values fall back to the default (fail closed for idle sessions).
  */
 export function adminSessionTimeoutSeconds(
