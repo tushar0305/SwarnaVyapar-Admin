@@ -31,9 +31,17 @@ async function AnalyticsBody() {
     avgInvoicesPerShop: 0,
     avgCustomersPerShop: 0,
     periodAiTokens: 0,
+    periodAiQueries: 0,
+    periodScanQueries: 0,
     periodInvoices: 0,
     periodCustomers: 0,
     totalProducts: 0,
+    tryonAssetsReady: 0,
+    tryonOpens7d: 0,
+    offersActive: 0,
+    vouchersIssued: 0,
+    inventoryWithPhotos: 0,
+    jewelleryPurchases: 0,
   };
 
   const [
@@ -141,6 +149,22 @@ async function AnalyticsBody() {
             <div>
               <p className="text-sm text-ink-500">Avg inv / shop</p>
               <p className="tnum text-xl font-semibold">{usage.avgInvoicesPerShop}</p>
+            </div>
+            <div>
+              <p className="text-sm text-ink-500">AI questions this month</p>
+              <p className="tnum text-xl font-semibold">{usage.periodAiQueries}</p>
+            </div>
+            <div>
+              <p className="text-sm text-ink-500">Try-on opens, 7d</p>
+              <p className="tnum text-xl font-semibold">{usage.tryonOpens7d}</p>
+            </div>
+            <div>
+              <p className="text-sm text-ink-500">Active offers</p>
+              <p className="tnum text-xl font-semibold">{usage.offersActive}</p>
+            </div>
+            <div>
+              <p className="text-sm text-ink-500">Item photos</p>
+              <p className="tnum text-xl font-semibold">{usage.inventoryWithPhotos}</p>
             </div>
           </div>
         </CardContent>

@@ -45,7 +45,7 @@ export function FeatureActions({ flag }: FeatureActionsProps) {
 
       if (result.success) {
         toast.success(
-          `Feature ${flag.is_enabled_globally ? 'disabled' : 'enabled'} globally`
+          `Feature ${flag.is_enabled_globally ? 'killed' : 'made available'} globally`
         );
         router.refresh();
       } else {
@@ -90,12 +90,12 @@ export function FeatureActions({ flag }: FeatureActionsProps) {
             {flag.is_enabled_globally ? (
               <>
                 <PowerOff className="w-4 h-4 mr-2" />
-                Disable Globally
+                Kill globally
               </>
             ) : (
               <>
                 <Power className="w-4 h-4 mr-2" />
-                Enable Globally
+                Make available
               </>
             )}
           </DropdownMenuItem>

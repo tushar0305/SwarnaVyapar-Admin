@@ -19,6 +19,7 @@ import {
   isLocalBypassAdminId,
 } from '@/lib/admin-ids';
 import type { SuperAdmin } from '@/types';
+import { canManageSales, isSalesOnly, SALES_HOME } from '@/lib/admin-access';
 
 const BYPASS_PERMISSIONS = {
   manage_shops: true,
@@ -52,10 +53,10 @@ async function bypassAdmin(): Promise<SuperAdmin> {
 }
 
 /**
- * Require super admin authentication.
- * Cached per request to avoid multiple DB calls.
+ * Any signed-in admin account, including sales-only accounts.
+ * Use only for the shell, sign-in, and audit logging.
  */
-export const requireSuperAdmin = cache(async (): Promise<SuperAdmin> => {
+export const getCurrentAdmin = cache(async (): Promise<SuperAdmin> => {
   if (isAdminAuthBypassed()) return bypassAdmin();
 
   const supabase = await createServerClient();
@@ -83,17 +84,27 @@ export const requireSuperAdmin = cache(async (): Promise<SuperAdmin> => {
     redirect('/unauthorized');
   }
 
-  const record = admin as SuperAdmin;
-  const lastLogin = record.last_login_at ? Date.parse(record.last_login_at) : 0;
-  if (!lastLogin || Date.now() - lastLogin > 15 * 60 * 1000) {
-    void supabase
-      .from('super_admins')
-      .update({ last_login_at: new Date().toISOString() })
-      .eq('id', record.id);
-  }
-
-  return record;
+  return admin as SuperAdmin;
 });
+
+/** Core admin access. Sales-only accounts are sent back to their own workspace. */
+export async function requireSuperAdmin(): Promise<SuperAdmin> {
+  const admin = await getCurrentAdmin();
+  if (isSalesOnly(admin.permissions)) redirect(SALES_HOME);
+  return admin;
+}
+
+/** Read access to leads, discovery, and inquiries. */
+export async function requireSalesReader(): Promise<SuperAdmin> {
+  return getCurrentAdmin();
+}
+
+/** Write access to leads, discovery, and inquiries. */
+export async function requireSalesAdmin(): Promise<SuperAdmin> {
+  const admin = await getCurrentAdmin();
+  if (!canManageSales(admin.permissions)) redirect('/unauthorized');
+  return admin;
+}
 
 const SESSION_COOKIE = {
   httpOnly: true,
@@ -129,6 +140,11 @@ export async function stampAdminSession(): Promise<void> {
   if (!admin) {
     throw new Error('You do not have super admin access');
   }
+
+  await getServiceRoleClient()
+    .from('super_admins')
+    .update({ last_login_at: new Date().toISOString() })
+    .eq('id', admin.id);
 
   const jar = await cookies();
   jar.set(ADMIN_SESSION_COOKIE, await signAdminSession(Date.now(), secret), {
@@ -188,7 +204,7 @@ export async function logAdminAction(
   changes: Record<string, unknown>,
   reason?: string
 ): Promise<void> {
-  const admin = await requireSuperAdmin();
+  const admin = await getCurrentAdmin();
   const bypass = isLocalBypassAdminId(admin.id);
 
   const h = await headers();

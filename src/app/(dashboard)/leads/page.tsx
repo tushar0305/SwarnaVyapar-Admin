@@ -14,6 +14,9 @@ import {
   type LeadListFilters,
   type LeadRow,
 } from '@/services/lead-intelligence.service';
+import { ShopLink } from '../_components/admin-access-context';
+import { getCurrentAdmin } from '@/services/admin-auth.service';
+import { isSalesOnly } from '@/lib/admin-access';
 import { Metric } from '../_components/metric';
 import { PageHeader } from '../_components/page-header';
 import { PageFrame } from '../_components/page-frame';
@@ -124,7 +127,8 @@ export default async function LeadsPage({
     sort: readParam(params.sort),
     dir: readParam(params.dir),
   };
-  const board = await getLeadBoard(filters);
+  const [board, admin] = await Promise.all([getLeadBoard(filters), getCurrentAdmin()]);
+  const salesOnly = isSalesOnly(admin.permissions);
   const { overview } = board;
   const pageCount = Math.max(1, Math.ceil(board.total / board.pageSize));
   const filtered = Boolean(
@@ -174,7 +178,7 @@ export default async function LeadsPage({
       ) : null}
 
       <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Metric label="Shops" value={formatNumber(overview.shops)} scope="Unique shops linked to people in this view" href="/shops" />
+        <Metric label="Shops" value={formatNumber(overview.shops)} scope="Unique shops linked to people in this view" href={salesOnly ? undefined : '/shops'} />
         <Metric
           label="Call back"
           value={formatNumber(overview.callback)}
@@ -329,9 +333,9 @@ export default async function LeadsPage({
                         </td>
                         <td className="px-3 py-2.5">
                           {row.shopId ? (
-                            <Link href={`/shops/${row.shopId}`} className="text-sm text-ink-900 hover:text-gold-700">
+                            <ShopLink href={`/shops/${row.shopId}`} className="text-sm text-ink-900 hover:text-gold-700">
                               {row.shopName}
-                            </Link>
+                            </ShopLink>
                           ) : (
                             <p className="text-sm text-ink-700">No shop yet</p>
                           )}

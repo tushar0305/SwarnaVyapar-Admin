@@ -5,6 +5,10 @@ import { requireAdminPermission } from './admin-auth.service';
 import { planMonthlyPrice } from '@/lib/plan-prices';
 import { getActivationSnapshot } from './onboarding.service';
 import { classifyShopHealth, type ShopHealthCounts } from '@/lib/shop-health';
+import {
+  getProductAdoptionSnapshot,
+  getShopProductAdoption,
+} from './product-adoption.service';
 
 async function countRows(
   table: string,
@@ -49,6 +53,7 @@ export async function getShopAnalytics(shopId: string) {
     loansCount,
     khataCount,
     wa,
+    adoption,
   ] = await Promise.all([
     countRows('invoices', { shopId, softDelete: true }),
     countRows('customers', { shopId, softDelete: true }),
@@ -62,6 +67,7 @@ export async function getShopAnalytics(shopId: string) {
       .select('status, onboarding_status')
       .eq('shop_id', shopId)
       .maybeSingle(),
+    getShopProductAdoption(shopId),
   ]);
 
   const whatsappConnected =
@@ -98,6 +104,18 @@ export async function getShopAnalytics(shopId: string) {
       loansCount,
       khataCount,
       whatsappConnected,
+      catalogueProducts: adoption.catalogueProducts,
+      catalogueLive: adoption.catalogueLive,
+      tryonReady: adoption.tryonReady,
+      tryonOpens: adoption.tryonOpens,
+      offers: adoption.offers,
+      vouchers: adoption.vouchers,
+      photos: adoption.photos,
+      followups: adoption.followups,
+      purchases: adoption.purchases,
+      parked: adoption.parked,
+      aiQueriesMonth: adoption.aiQueriesMonth,
+      scanQueriesMonth: adoption.scanQueriesMonth,
     },
     health: {
       score: health.score,
@@ -119,6 +137,13 @@ export async function getShopAnalytics(shopId: string) {
       loans: { enabled: loansCount > 0 },
       khata: { enabled: khataCount > 0 },
       whatsapp: { enabled: whatsappConnected },
+      catalogue: { enabled: adoption.catalogueLive || adoption.catalogueProducts > 0 },
+      try_on: { enabled: adoption.tryonReady > 0 || adoption.tryonOpens > 0 },
+      offers: { enabled: adoption.offers > 0 },
+      vouchers: { enabled: adoption.vouchers > 0 },
+      item_photos: { enabled: adoption.photos > 0 },
+      followups: { enabled: adoption.followups > 0 },
+      jewellery_purchases: { enabled: adoption.purchases > 0 },
     },
     subscription,
   };
@@ -191,6 +216,7 @@ export async function getUsageMetrics() {
     totalUsers,
     shopCount,
     usageRows,
+    adoption,
   ] = await Promise.all([
     countRows('invoices', { softDelete: true }),
     countRows('customers', { softDelete: true }),
@@ -204,6 +230,7 @@ export async function getUsageMetrics() {
       )
       .order('period_start', { ascending: false })
       .limit(200),
+    getProductAdoptionSnapshot(),
   ]);
 
   const usage = usageRows.data || [];
@@ -216,7 +243,15 @@ export async function getUsageMetrics() {
     shopCount,
     periodInvoices: usage.reduce((s, r) => s + (r.invoices_created || 0), 0),
     periodCustomers: usage.reduce((s, r) => s + (r.customers_added || 0), 0),
-    periodAiTokens: usage.reduce((s, r) => s + Number(r.ai_tokens_used || 0), 0),
+    periodAiTokens: adoption.aiQueriesMonth,
+    periodAiQueries: adoption.aiQueriesMonth,
+    periodScanQueries: adoption.scanQueriesMonth,
+    tryonAssetsReady: adoption.tryonAssetsReady,
+    tryonOpens7d: adoption.tryonOpens7d,
+    offersActive: adoption.offersActive,
+    vouchersIssued: adoption.vouchersIssued,
+    inventoryWithPhotos: adoption.inventoryWithPhotos,
+    jewelleryPurchases: adoption.jewelleryPurchases,
     avgInvoicesPerShop:
       shopCount > 0 ? Math.round(totalInvoices / shopCount) : 0,
     avgCustomersPerShop:

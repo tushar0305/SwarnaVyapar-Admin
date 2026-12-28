@@ -13,11 +13,16 @@ async function CreditsBody() {
 
   return (
     <div className="space-y-6">
-      <section className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Metric
           label="AI usage this month"
           value={formatNumber(data.product.aiUsageMonth)}
-          scope="Summed from shop plan counters"
+          scope="SwarnaAI questions from usage events"
+        />
+        <Metric
+          label="Scan usage this month"
+          value={formatNumber(data.product.scanQueriesMonth)}
+          scope="Bill and stock scans from usage events"
         />
         <Metric
           label="WhatsApp connected"
@@ -47,7 +52,7 @@ export default function CreditsPage() {
         title="Credits"
         subtitle="Wallet balances are retired. Use this page for AI and WhatsApp usage signals instead."
       />
-      <Suspense fallback={<PageSkeleton hideHeader metrics={3} panels={1} />}>
+      <Suspense fallback={<PageSkeleton hideHeader metrics={4} panels={1} />}>
         <CreditsBody />
       </Suspense>
     </div>

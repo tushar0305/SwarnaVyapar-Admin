@@ -28,8 +28,8 @@ export function CreateFeatureFlag() {
     feature_key: '',
     name: '',
     description: '',
-    is_enabled_globally: false,
-    rollout_percentage: 0,
+    is_enabled_globally: true,
+    rollout_percentage: 100,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -46,8 +46,8 @@ export function CreateFeatureFlag() {
           feature_key: '',
           name: '',
           description: '',
-          is_enabled_globally: false,
-          rollout_percentage: 0,
+          is_enabled_globally: true,
+          rollout_percentage: 100,
         });
         router.refresh();
       } else {
@@ -72,7 +72,7 @@ export function CreateFeatureFlag() {
         <DialogHeader>
           <DialogTitle>Create Feature Flag</DialogTitle>
           <DialogDescription>
-            Create a new feature flag to control feature rollouts across the platform
+            A flag that is off kills the feature for every shop, even if the plan includes it.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -121,9 +121,9 @@ export function CreateFeatureFlag() {
 
             <div className="flex items-center justify-between p-4 bg-ink-50 rounded-lg">
               <div>
-                <Label htmlFor="is_enabled_globally">Enable Globally</Label>
+                <Label htmlFor="is_enabled_globally">Available</Label>
                 <p className="text-xs text-ink-500">
-                  Turn on this feature for all shops
+                  Leave on unless this feature should be killed for every shop
                 </p>
               </div>
               <Switch

@@ -6,19 +6,29 @@ import {
   getFeatureFlagsStatistics,
   getAllFeatureOverrides,
 } from '@/services/feature-flags.service';
+import { getLivePlans } from '@/services/plan-entitlements.service';
 import { CreateFeatureFlag } from './_components/create-feature-flag';
 import { FeatureActions } from './_components/feature-actions';
 import {
   FeatureOverrideForm,
   RemoveFeatureOverride,
 } from './_components/feature-override-form';
+import { SyncPlanFeatures } from './_components/sync-plan-features';
 import { PageHeader } from '../_components/page-header';
+import {
+  PLAN_FEATURE_KEYS,
+  PLAN_FEATURE_LABELS,
+  PLAN_LIMIT_KEYS,
+  PLAN_LIMIT_LABELS,
+  formatPlanLimit,
+} from '@/lib/plan-catalog';
 
 export default async function FeaturesPage() {
-  const [flags, stats, overrides] = await Promise.all([
+  const [flags, stats, overrides, plans] = await Promise.all([
     getAllFeatureFlags(),
     getFeatureFlagsStatistics(),
     getAllFeatureOverrides().catch(() => []),
+    getLivePlans().catch(() => []),
   ]);
 
   return (
@@ -26,9 +36,98 @@ export default async function FeaturesPage() {
       <PageHeader
         eyebrow="Product"
         title="Feature flags"
-        subtitle="Control feature rollouts and shop-specific overrides."
-        actions={<CreateFeatureFlag />}
+        subtitle="Plan entitlements live on plans.features. A flag that is off is a global kill. Shop overrides need a matching flag key."
+        actions={
+          <>
+            <SyncPlanFeatures />
+            <CreateFeatureFlag />
+          </>
+        }
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Live plan entitlements</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {plans.length === 0 ? (
+            <p className="text-sm text-ink-500">Could not load plans.</p>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+                        Feature
+                      </th>
+                      {plans.map((plan) => (
+                        <th
+                          key={plan.id}
+                          className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500"
+                        >
+                          {plan.name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ink-50">
+                    {PLAN_FEATURE_KEYS.map((key) => (
+                      <tr key={key}>
+                        <td className="px-3 py-2 text-sm text-ink-900">
+                          {PLAN_FEATURE_LABELS[key]}
+                        </td>
+                        {plans.map((plan) => (
+                          <td key={plan.id} className="px-3 py-2 text-sm">
+                            {plan.features[key] ? (
+                              <span className="text-emerald-700">On</span>
+                            ) : (
+                              <span className="text-ink-400">Off</span>
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+                        Limit
+                      </th>
+                      {plans.map((plan) => (
+                        <th
+                          key={plan.id}
+                          className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500"
+                        >
+                          {plan.name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-ink-50">
+                    {PLAN_LIMIT_KEYS.map((key) => (
+                      <tr key={key}>
+                        <td className="px-3 py-2 text-sm text-ink-900">
+                          {PLAN_LIMIT_LABELS[key]}
+                        </td>
+                        {plans.map((plan) => (
+                          <td key={plan.id} className="tnum px-3 py-2 text-sm text-ink-700">
+                            {formatPlanLimit(plan.limits[key])}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Card>
@@ -46,7 +145,7 @@ export default async function FeaturesPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-ink-600">
-              Enabled Globally
+              Available
             </CardTitle>
             <TrendingUp className="w-4 h-4 text-emerald-500" />
           </CardHeader>
@@ -60,7 +159,7 @@ export default async function FeaturesPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-ink-600">
-              Disabled Globally
+              Globally killed
             </CardTitle>
             <TrendingDown className="w-4 h-4 text-ink-500" />
           </CardHeader>
@@ -91,9 +190,15 @@ export default async function FeaturesPage() {
           <CardTitle>Shop override</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <FeatureOverrideForm
-            flags={flags.map((flag) => ({ feature_key: flag.feature_key, name: flag.name }))}
-          />
+          {flags.length === 0 ? (
+            <p className="text-sm text-ink-500">
+              Sync plan features first. Shop overrides can only target keys that exist in feature flags.
+            </p>
+          ) : (
+            <FeatureOverrideForm
+              flags={flags.map((flag) => ({ feature_key: flag.feature_key, name: flag.name }))}
+            />
+          )}
           {overrides.length === 0 ? (
             <p className="text-sm text-ink-500">No shop overrides yet.</p>
           ) : (
@@ -128,9 +233,9 @@ export default async function FeaturesPage() {
           {flags.length === 0 ? (
             <div className="text-center py-12">
               <Flag className="w-12 h-12 text-ink-400 mx-auto mb-4" />
-              <p className="text-ink-600 font-medium">No feature flags found</p>
+              <p className="text-ink-600 font-medium">No kill switches yet</p>
               <p className="text-sm text-ink-500 mt-1">
-                Create your first feature flag to control feature rollouts
+                Sync plan features to add the live entitlement keys. Leave them available unless you need a global kill.
               </p>
             </div>
           ) : (
@@ -177,12 +282,12 @@ export default async function FeaturesPage() {
                         {flag.is_enabled_globally ? (
                           <Badge variant="success" className="gap-1">
                             <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                            Enabled
+                            Available
                           </Badge>
                         ) : (
                           <Badge variant="secondary" className="gap-1">
                             <div className="w-2 h-2 rounded-full bg-ink-400" />
-                            Disabled
+                            Killed
                           </Badge>
                         )}
                       </td>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { AdminAccessProvider } from './admin-access-context';
 import { AdminHeader } from './admin-header';
 import { AdminNav } from './admin-nav';
 import {
@@ -11,9 +12,11 @@ import {
 
 export function AdminShell({
   adminName,
+  salesOnly = false,
   children,
 }: {
   adminName: string;
+  salesOnly?: boolean;
   children: React.ReactNode;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -63,11 +66,13 @@ export function AdminShell({
       </a>
       <AdminHeader
         name={adminName}
+        salesOnly={salesOnly}
         pinned={pinned}
         onMenu={() => setMobileOpen(true)}
       />
       <div className="flex w-full items-start">
         <AdminNav
+          salesOnly={salesOnly}
           open={mobileOpen}
           onClose={() => setMobileOpen(false)}
           pinned={pinned}
@@ -77,7 +82,9 @@ export function AdminShell({
           id="admin-main"
           className={`min-w-0 flex-1 ${ADMIN_CONTENT_X} ${ADMIN_CONTENT_Y}`}
         >
-          <div className="w-full animate-in-soft">{children}</div>
+          <div className="w-full animate-in-soft">
+            <AdminAccessProvider salesOnly={salesOnly}>{children}</AdminAccessProvider>
+          </div>
         </main>
       </div>
     </div>

@@ -4,8 +4,8 @@ import { cache } from 'react';
 import { revalidatePath } from 'next/cache';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { getServiceRoleClient } from '@/lib/supabase/admin';
-import { logAdminAction, requireAdminPermission, requireSuperAdmin } from './admin-auth.service';
-import { sendWhatsAppToShop } from './whatsapp-outreach.service';
+import { logAdminAction, requireSalesAdmin, requireSalesReader } from './admin-auth.service';
+import { sendWhatsAppForLead } from './whatsapp-outreach.service';
 import { isUuid } from '@/lib/admin-ids';
 import { normalizeWhatsAppPhone } from '@/lib/whatsapp/phone';
 import { classifyShopHealth, daysSince, type HealthStep, type PrimaryCohort } from '@/lib/shop-health';
@@ -361,11 +361,11 @@ async function fetchRange<T>(
 }
 
 const loadLeadRows = cache(async (): Promise<{ rows: LeadRow[]; owners: string[]; truncated: boolean }> => {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const now = Date.now();
 
-  const [auth, rolesPage, signalResult, prefPage, profilePage, subPage, leadPage, notesPage] =
+  const [auth, rolesPage, signalResult, prefPage, profilePage, subPage, leadPage, notesPage, admins] =
     await Promise.all([
       listAuthUsers(supabase),
       fetchRange<RoleRow>((from, to) =>
@@ -420,6 +420,7 @@ const loadLeadRows = cache(async (): Promise<{ rows: LeadRow[]; owners: string[]
           .order('id', { ascending: false })
           .range(from, to)
       ),
+      supabase.from('super_admins').select('user_id'),
     ]);
 
   if (signalResult.error) throw new Error(signalResult.error.message);
@@ -618,8 +619,9 @@ const loadLeadRows = cache(async (): Promise<{ rows: LeadRow[]; owners: string[]
   };
 
   for (const role of rolesPage.rows) build(role.user_id, role);
+  const adminIds = new Set((admins.data || []).map((row) => row.user_id));
   for (const user of auth.users) {
-    if (!rolesByUser.has(user.id)) build(user.id, null);
+    if (!rolesByUser.has(user.id) && !adminIds.has(user.id)) build(user.id, null);
   }
 
   rows.sort((a, b) => compareRows(a, b, now));
@@ -1124,7 +1126,7 @@ export async function saveLead(input: {
   followUpLocal: string;
   note: string;
 }) {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   if (!isUuid(input.userId) || !isUuid(input.shopId)) throw new Error('Unknown lead');
   if (!isStoredPipeline(input.status)) throw new Error('Choose a lead status');
   const owner = input.ownerName.trim();
@@ -1183,12 +1185,12 @@ export async function sendLeadWhatsApp(input: {
   message: string;
   mode?: 'auto' | 'session' | 'template';
 }) {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   if (!isUuid(input.userId) || !isUuid(input.shopId)) throw new Error('Unknown lead');
   const message = input.message.trim();
   if (!message) throw new Error('Write a message first');
   const membershipId = await assertMembership(input.userId, input.shopId);
-  const result = await sendWhatsAppToShop({
+  const result = await sendWhatsAppForLead({
     shopId: input.shopId,
     message,
     mode: input.mode || 'session',

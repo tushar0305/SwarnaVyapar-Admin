@@ -138,6 +138,10 @@ export default async function ShopDetailPage({
           ['Collected, 30 days', formatCurrency(pulse?.collected30d ?? 0)],
           ['Balance due', formatCurrency(pulse?.balanceDue ?? 0)],
           ['Invoices, 30 days', formatNumber(pulse?.invoices30d ?? 0)],
+          ['AI this month', formatNumber(analytics?.usage.aiQueriesMonth ?? 0)],
+          ['Catalogue products', formatNumber(analytics?.usage.catalogueProducts ?? 0)],
+          ['Try-on assets', formatNumber(analytics?.usage.tryonReady ?? 0)],
+          ['Item photos', formatNumber(analytics?.usage.photos ?? 0)],
         ].map(([label, value]) => (
           <div key={label} className="rounded-md border border-ink-100 bg-white px-3 py-3">
             <p className="text-[11px] uppercase tracking-wide text-ink-500">{label}</p>

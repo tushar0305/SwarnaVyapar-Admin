@@ -1,13 +1,16 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { createServerClient } from '@/lib/supabase/server';
 import { getServiceRoleClient } from '@/lib/supabase/admin';
 import { authActorId } from '@/lib/admin-ids';
 import { ilikeAny } from '@/lib/postgrest-filter';
 import { requireSuperAdmin, logAdminAction, assertAdminPermission } from './admin-auth.service';
 import { success, failure } from '@/lib/utils';
 import type { ServiceResult } from '@/types';
+import {
+  PLAN_FEATURE_KEYS,
+  PLAN_FEATURE_LABELS,
+} from '@/lib/plan-catalog';
 
 export interface FeatureFlag {
   id: string;
@@ -66,7 +69,7 @@ export async function getAllFeatureFlags(filters?: {
   search?: string;
 }) {
   await requireSuperAdmin();
-  const supabase = await createServerClient();
+  const supabase = getServiceRoleClient();
 
   let query = supabase
     .from('feature_flags')
@@ -93,7 +96,7 @@ export async function getAllFeatureFlags(filters?: {
  */
 export async function getFeatureFlagByKey(featureKey: string) {
   await requireSuperAdmin();
-  const supabase = await createServerClient();
+  const supabase = getServiceRoleClient();
 
   const { data, error } = await supabase
     .from('feature_flags')
@@ -113,7 +116,7 @@ export async function createFeatureFlag(
 ): Promise<ServiceResult<FeatureFlag>> {
   try {
     await assertAdminPermission('manage_features');
-    const supabase = await createServerClient();
+    const supabase = getServiceRoleClient();
 
     const { data, error } = await supabase
       .from('feature_flags')
@@ -121,8 +124,8 @@ export async function createFeatureFlag(
         feature_key: input.feature_key,
         name: input.name,
         description: input.description,
-        is_enabled_globally: input.is_enabled_globally ?? false,
-        rollout_percentage: input.rollout_percentage ?? 0,
+        is_enabled_globally: input.is_enabled_globally ?? true,
+        rollout_percentage: input.rollout_percentage ?? 100,
       })
       .select()
       .single();
@@ -154,7 +157,7 @@ export async function updateFeatureFlag(
 ): Promise<ServiceResult<FeatureFlag>> {
   try {
     await assertAdminPermission('manage_features');
-    const supabase = await createServerClient();
+    const supabase = getServiceRoleClient();
 
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (typeof input.name === 'string') patch.name = input.name.trim();
@@ -201,7 +204,7 @@ export async function toggleFeatureFlag(
 ): Promise<ServiceResult<FeatureFlag>> {
   try {
     await assertAdminPermission('manage_features');
-    const supabase = await createServerClient();
+    const supabase = getServiceRoleClient();
 
     const { data, error } = await supabase
       .from('feature_flags')
@@ -239,7 +242,7 @@ export async function deleteFeatureFlag(
 ): Promise<ServiceResult<void>> {
   try {
     await assertAdminPermission('manage_features');
-    const supabase = await createServerClient();
+    const supabase = getServiceRoleClient();
 
     // Get flag info for audit
     const flag = await getFeatureFlagByKey(featureKey);
@@ -391,7 +394,7 @@ export async function deleteFeatureOverride(
  */
 export async function getFeatureFlagsStatistics() {
   await requireSuperAdmin();
-  const supabase = await createServerClient();
+  const supabase = getServiceRoleClient();
 
   const [flagsResult, overridesResult] = await Promise.all([
     supabase.from('feature_flags').select('id, is_enabled_globally'),
@@ -413,4 +416,50 @@ export async function getFeatureFlagsStatistics() {
     active_overrides: activeOverrides,
     expired_overrides: overrides.length - activeOverrides,
   };
+}
+
+/**
+ * Insert missing plan feature keys so shop overrides can target live entitlements.
+ * New rows stay available (`is_enabled_globally: true`). Off means a global kill.
+ */
+export async function syncPlanFeatureFlags(): Promise<
+  ServiceResult<{ inserted: number }>
+> {
+  try {
+    await assertAdminPermission('manage_features');
+    const supabase = getServiceRoleClient();
+    const { data: existing, error: readError } = await supabase
+      .from('feature_flags')
+      .select('feature_key');
+    if (readError) throw readError;
+
+    const have = new Set((existing || []).map((row) => row.feature_key));
+    const rows = PLAN_FEATURE_KEYS.filter((key) => !have.has(key)).map((key) => ({
+      feature_key: key,
+      name: PLAN_FEATURE_LABELS[key],
+      description: 'Plan entitlement kill switch. Off disables this feature for every shop.',
+      is_enabled_globally: true,
+      rollout_percentage: 100,
+    }));
+
+    if (rows.length > 0) {
+      const { error } = await supabase.from('feature_flags').insert(rows);
+      if (error) throw error;
+    }
+
+    await logAdminAction(
+      'feature_flags_synced',
+      'feature_flag',
+      'plan-catalog',
+      { inserted: rows.length },
+      `Synced ${rows.length} plan feature keys`
+    );
+
+    revalidatePath('/features');
+    return success({ inserted: rows.length });
+  } catch (error: unknown) {
+    return failure(
+      error instanceof Error ? error.message : 'Failed to sync plan feature keys'
+    );
+  }
 }

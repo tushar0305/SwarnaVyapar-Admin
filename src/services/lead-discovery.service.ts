@@ -39,7 +39,7 @@ import {
 } from '@/lib/serpapi/maps';
 import { getServiceRoleClient } from '@/lib/supabase/admin';
 import { ilikeAny } from '@/lib/postgrest-filter';
-import { logAdminAction, requireAdminPermission, requireSuperAdmin } from './admin-auth.service';
+import { logAdminAction, requireSalesAdmin, requireSalesReader } from './admin-auth.service';
 
 const FREE_MONTHLY = SERPAPI_FREE_MONTHLY_SEARCHES;
 const MAX_PAGES = 3;
@@ -380,7 +380,7 @@ export async function getSerpApiUsage(): Promise<{
   configured: boolean;
   enrichRemainingToday: number;
 }> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const used = await getMonthUsage(supabase);
   const dayStart = new Date();
@@ -401,7 +401,7 @@ export async function getSerpApiUsage(): Promise<{
 }
 
 export async function listDiscoveryRuns(limit = 8): Promise<DiscoveryRunRow[]> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const { data, error } = await supabase
     .from('admin_discovery_runs')
@@ -428,7 +428,7 @@ function nearestPresetCity(lat: number, lon: number) {
 }
 
 export async function runLeadDiscovery(input: DiscoveryRunInput): Promise<DiscoveryRunResult> {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   const apiKey = serpApiKey();
 
   const mapSel = input.mapSelection;
@@ -749,7 +749,7 @@ export async function listDiscoveredLeads(filters: DiscoveryListFilters = {}): P
   counts: Record<string, number>;
   dueCount: number;
 }> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const pageSize = 50;
   const page = Math.max(1, Number.parseInt(filters.page || '1', 10) || 1);
@@ -908,7 +908,7 @@ export async function getDiscoveredLeadDetail(id: string): Promise<{
   events: DiscoveredLeadEvent[];
   draftMessage: string;
 } | null> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   if (!id) return null;
   const supabase = getServiceRoleClient();
   const { data: lead, error } = await supabase
@@ -958,7 +958,7 @@ export async function updateDiscoveredLead(input: {
   followUpLocal?: string;
   eventNote?: string;
 }): Promise<void> {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   if (!input.id) throw new Error('Lead id is required');
 
   const supabase = getServiceRoleClient();
@@ -1028,7 +1028,7 @@ export async function logDiscoveredLeadActivity(input: {
   eventType: 'call' | 'whatsapp' | 'note' | 'maps';
   body?: string;
 }): Promise<void> {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   const supabase = getServiceRoleClient();
   const { data } = await supabase
     .from('admin_discovered_leads')
@@ -1066,7 +1066,7 @@ export async function bulkUpdateDiscoveredLeads(input: {
   ids: string[];
   status: DiscoveredLeadStatus;
 }): Promise<{ updated: number }> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   if (!input.ids.length) throw new Error('Select at least one lead');
   if (!DISCOVERED_LEAD_STATUSES.includes(input.status)) throw new Error('Invalid status');
   if (input.ids.length > 100) throw new Error('Max 100 leads per bulk update');
@@ -1103,7 +1103,7 @@ export async function enrichDiscoveredLead(id: string): Promise<{
   phone: string | null;
   website: string | null;
 }> {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   const apiKey = serpApiKey();
   const supabase = getServiceRoleClient();
 
@@ -1190,7 +1190,7 @@ export async function enrichDiscoveredLead(id: string): Promise<{
 }
 
 export async function checkDiscoveredLeadWebsite(id: string): Promise<{ reachable: boolean }> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   const supabase = getServiceRoleClient();
   const { data: lead } = await supabase
     .from('admin_discovered_leads')
@@ -1228,7 +1228,7 @@ export async function checkDiscoveredLeadWebsite(id: string): Promise<{ reachabl
 }
 
 export async function exportDiscoveredLeadsCsv(filters: DiscoveryListFilters = {}): Promise<string> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   const supabase = getServiceRoleClient();
   let query = supabase
     .from('admin_discovered_leads')
@@ -1289,7 +1289,7 @@ export async function exportDiscoveredLeadsCsv(filters: DiscoveryListFilters = {
 }
 
 export async function rescoreAllDiscoveredLeads(): Promise<{ updated: number }> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   const supabase = getServiceRoleClient();
   const { data, error } = await supabase
     .from('admin_discovered_leads')
@@ -1326,7 +1326,7 @@ export async function rescoreAllDiscoveredLeads(): Promise<{ updated: number }> 
 }
 
 export async function getDiscoveryAreaAnalytics(): Promise<AreaAnalyticsRow[]> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const { data, error } = await supabase
     .from('admin_discovered_leads')
@@ -1430,7 +1430,7 @@ export async function getDiscoveryAreaAnalytics(): Promise<AreaAnalyticsRow[]> {
 export async function listRecentNeighbourhoodCrawls(cityLabel: string): Promise<
   { neighbourhood: string | null; created_at: string; billed: number; upserted: number }[]
 > {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const since = new Date(Date.now() - RECENT_CRAWL_DAYS * 86_400_000).toISOString();
   const { data, error } = await supabase
@@ -1451,7 +1451,7 @@ export async function listRecentNeighbourhoodCrawls(cityLabel: string): Promise<
 
 /** Match discovered phones to existing SwarnaVyapar shops (already customers). */
 export async function matchDiscoveredLeadsToShops(): Promise<{ matched: number; checked: number }> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   const supabase = getServiceRoleClient();
 
   const [{ data: leads, error: leadErr }, { data: shops, error: shopErr }] = await Promise.all([
@@ -1519,7 +1519,7 @@ export async function scanLeadCompetitors(id: string): Promise<{
   signals: CompetitorSignal[];
   error?: string;
 }> {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   const supabase = getServiceRoleClient();
   const { data: lead, error } = await supabase
     .from('admin_discovered_leads')
@@ -1559,7 +1559,7 @@ export async function scanLeadCompetitors(id: string): Promise<{
 }
 
 export async function regenerateLeadScripts(id: string): Promise<void> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   const supabase = getServiceRoleClient();
   const { data: lead, error } = await supabase
     .from('admin_discovered_leads')
@@ -1604,7 +1604,7 @@ export async function listMarketMapPoints(): Promise<
     status: string;
   }[]
 > {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const { data, error } = await supabase
     .from('admin_discovered_leads')
@@ -1644,13 +1644,13 @@ export async function getAiSalesConfig(): Promise<{
   configured: boolean;
   provider: 'gemini';
 }> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   return { configured: isGeminiConfigured(), provider: 'gemini' };
 }
 
 /** LLM-personalised Hinglish scripts from score + pitch + competitor evidence (Gemini). */
 export async function generateAiLeadScripts(id: string): Promise<AiSalesScripts> {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   if (!isGeminiConfigured()) {
     throw new Error('GEMINI_API_KEY is not set in admin env');
   }
@@ -1711,7 +1711,7 @@ export async function generateAiLeadScripts(id: string): Promise<AiSalesScripts>
 }
 
 export async function listDiscoveryCities(): Promise<string[]> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const now = new Date().toISOString();
   const { data, error } = await supabase
@@ -1727,7 +1727,7 @@ export async function listDiscoveryCities(): Promise<string[]> {
 }
 
 export async function getDiscoveryFunnelStats(): Promise<DiscoveryFunnelStats> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const now = new Date().toISOString();
   const month = utcMonthKey();
@@ -1805,7 +1805,7 @@ export async function getDiscoveryFunnelStats(): Promise<DiscoveryFunnelStats> {
 }
 
 export async function listSavedDiscoverySearches(): Promise<SavedDiscoverySearch[]> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
   const { data, error } = await supabase
     .from('admin_discovery_saved_searches')
@@ -1830,7 +1830,7 @@ export async function saveDiscoverySearch(input: {
   maxPages: number;
   contactFilter: 'all' | 'phone' | 'website';
 }): Promise<SavedDiscoverySearch> {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   const name = input.name.trim();
   if (name.length < 2) throw new Error('Name at least 2 characters');
   if (!Number.isFinite(input.lat) || !Number.isFinite(input.lon)) {
@@ -1882,7 +1882,7 @@ export async function saveDiscoverySearch(input: {
 }
 
 export async function deleteSavedDiscoverySearch(id: string): Promise<void> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   if (!id) throw new Error('Missing saved search id');
   const supabase = getServiceRoleClient();
   const { error } = await supabase.from('admin_discovery_saved_searches').delete().eq('id', id);
@@ -1891,7 +1891,7 @@ export async function deleteSavedDiscoverySearch(id: string): Promise<void> {
 }
 
 export async function touchSavedDiscoverySearch(id: string): Promise<void> {
-  await requireAdminPermission('manage_users');
+  await requireSalesAdmin();
   if (!id) return;
   const supabase = getServiceRoleClient();
   await supabase

@@ -97,9 +97,16 @@ export function buildAdminBreadcrumbs(pathname: string | null): AdminCrumb[] {
   return crumbs;
 }
 
-export function AdminBreadcrumbs({ className }: { className?: string }) {
+export function AdminBreadcrumbs({
+  className,
+  salesOnly = false,
+}: {
+  className?: string;
+  salesOnly?: boolean;
+}) {
   const pathname = usePathname();
-  const crumbs = buildAdminBreadcrumbs(pathname);
+  const all = buildAdminBreadcrumbs(pathname);
+  const crumbs = salesOnly ? all.filter((crumb) => crumb.label !== 'Overview') : all;
 
   return (
     <nav
@@ -121,8 +128,8 @@ export function AdminBreadcrumbs({ className }: { className?: string }) {
                   href={crumb.href}
                   prefetch={false}
                   className="grid size-7 shrink-0 place-items-center rounded-md text-ink-500 transition hover:bg-ink-50 hover:text-ink-900"
-                  aria-label="Overview"
-                  title="Overview"
+                  aria-label={crumb.label}
+                  title={crumb.label}
                 >
                   <Home className="size-3.5" aria-hidden />
                 </Link>

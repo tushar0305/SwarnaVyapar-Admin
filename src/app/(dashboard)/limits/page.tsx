@@ -7,6 +7,7 @@ import { TrendingUp, TrendingDown, Clock } from 'lucide-react';
 import { CreateLimitOverride } from './_components/create-limit-override';
 import { LimitActions } from './_components/limit-actions';
 import { PageHeader } from '../_components/page-header';
+import { PLAN_LIMIT_LABELS, isPlanLimitKey } from '@/lib/plan-catalog';
 
 interface LimitsPageProps {
   searchParams: Promise<{
@@ -126,7 +127,9 @@ async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-ink-50">
-                {overrides.map((override: any) => (
+                {overrides.map((override: any) => {
+                  const limitKey = String(override.limit_key || '');
+                  return (
                   <tr key={override.id} className="hover:bg-ink-50">
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <div className="text-sm font-medium text-ink-900">
@@ -139,7 +142,9 @@ async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
                       )}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-sm text-ink-900">
-                      {override.limit_key}
+                      {isPlanLimitKey(limitKey)
+                        ? PLAN_LIMIT_LABELS[limitKey]
+                        : limitKey}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap text-sm text-ink-900">
                       {override.override_value === -1
@@ -173,7 +178,8 @@ async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
                       />
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -225,7 +231,7 @@ export default async function LimitsPage({ searchParams }: LimitsPageProps) {
       <PageHeader
         eyebrow="Product"
         title="Limit overrides"
-        subtitle="Custom quotas and limits for specific shops."
+        subtitle="Override live plan limits: invoices, staff, inventory, AI, scans, catalogue, and the rest."
         actions={<CreateLimitOverride />}
       />
 

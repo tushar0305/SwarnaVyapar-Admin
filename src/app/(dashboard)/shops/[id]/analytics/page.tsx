@@ -152,6 +152,30 @@ export default async function ShopAnalyticsPage({
                   {analytics.usage.activeUsers}
                 </p>
               </div>
+              <div>
+                <p className="text-sm text-ink-500">Catalogue products</p>
+                <p className="tnum text-xl font-semibold text-gold-700">
+                  {analytics.usage.catalogueProducts}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-ink-500">AI this month</p>
+                <p className="tnum text-xl font-semibold text-gold-700">
+                  {analytics.usage.aiQueriesMonth}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-ink-500">Try-on assets</p>
+                <p className="tnum text-xl font-semibold text-gold-700">
+                  {analytics.usage.tryonReady}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-ink-500">Item photos</p>
+                <p className="tnum text-xl font-semibold text-gold-700">
+                  {analytics.usage.photos}
+                </p>
+              </div>
             </div>
           </CardContent>
         </Card>

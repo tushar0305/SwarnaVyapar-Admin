@@ -56,8 +56,17 @@ const stale = classifyShopHealth(
 console.assert(stale.needsAssistance === true, 'week+ no invoice needs help');
 console.assert(stale.activated === false, 'no invoice is not activated');
 
-const cap = classifyShopHealth(counts({ invoices: 1, customers: 80 }), now);
-console.assert(cap.upgradeReady === true, '80/100 customers is upgrade-ready');
+const unlimitedCustomers = classifyShopHealth(
+  counts({ invoices: 1, customers: 80 }),
+  now
+);
+console.assert(
+  unlimitedCustomers.upgradeReady === false,
+  'Starter customers are unlimited, so 80 is not upgrade-ready'
+);
+
+const cap = classifyShopHealth(counts({ invoices: 1, inventory: 80 }), now);
+console.assert(cap.upgradeReady === true, '80/100 inventory is upgrade-ready');
 console.assert(cap.tags.includes('upgrade_ready'), 'upgrade tag');
 
 const wa = classifyShopHealth(

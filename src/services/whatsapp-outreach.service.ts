@@ -2,7 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { getServiceRoleClient } from '@/lib/supabase/admin';
-import { logAdminAction, requireSuperAdmin, assertAdminPermission } from './admin-auth.service';
+import {
+  logAdminAction,
+  requireSuperAdmin,
+  assertAdminPermission,
+  requireSalesAdmin,
+} from './admin-auth.service';
 import {
   ensureOpsTemplate,
   getWhatsAppConfig,
@@ -271,7 +276,7 @@ function sessionBody(shopName: string, message: string) {
   return `Hello ${shopName}, this is SwarnaVyapar.\n\n${message}\n\nReply here if you need help.`;
 }
 
-export async function sendWhatsAppToShop(input: {
+type WhatsAppSendInput = {
   shopId: string;
   message?: string;
   cohort?: string;
@@ -285,8 +290,29 @@ export async function sendWhatsAppToShop(input: {
   headerParams?: string[];
   buttonParams?: Array<{ index: number; text: string }>;
   source?: string;
-}): Promise<WhatsAppSendResult> {
+};
+
+export async function sendWhatsAppToShop(input: WhatsAppSendInput): Promise<WhatsAppSendResult> {
   await assertAdminPermission('manage_shops');
+  return deliverWhatsAppToShop(input);
+}
+
+/** Sales outreach: one shop, default template only. */
+export async function sendWhatsAppForLead(input: {
+  shopId: string;
+  message: string;
+  mode?: 'auto' | 'session' | 'template';
+}): Promise<WhatsAppSendResult> {
+  await requireSalesAdmin();
+  const mode = input.mode === 'auto' || input.mode === 'template' ? input.mode : 'session';
+  return deliverWhatsAppToShop({
+    shopId: input.shopId,
+    message: input.message,
+    mode,
+  });
+}
+
+async function deliverWhatsAppToShop(input: WhatsAppSendInput): Promise<WhatsAppSendResult> {
   const config = getWhatsAppConfig();
   if (!config) {
     throw new Error('WhatsApp Cloud API is not configured. Add the token, phone number ID, and WABA ID.');

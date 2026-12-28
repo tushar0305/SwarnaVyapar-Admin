@@ -1,6 +1,5 @@
-'use server';
-
 import { getServiceRoleClient } from '@/lib/supabase/admin';
+import { assertAnyAdminPermission } from './admin-auth.service';
 
 export type ShopInboxType = 'info' | 'success' | 'warning' | 'error' | 'order' | 'payment';
 
@@ -31,6 +30,7 @@ export async function fanOutShopNotifications(input: {
   type?: string;
   link?: string | null;
 }): Promise<number> {
+  await assertAnyAdminPermission(['manage_shops', 'system_settings']);
   const shopIds = [...new Set(input.shopIds.filter(Boolean))];
   if (shopIds.length === 0) return 0;
 
@@ -61,6 +61,7 @@ export async function fanOutShopNotifications(input: {
 }
 
 export async function listActiveShopIds(): Promise<string[]> {
+  await assertAnyAdminPermission(['manage_shops', 'system_settings']);
   const supabase = getServiceRoleClient();
   const { data, error } = await supabase
     .from('shops')

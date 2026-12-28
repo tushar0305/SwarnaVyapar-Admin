@@ -8,6 +8,7 @@ import {
 } from './admin-auth.service';
 import { success, failure } from '@/lib/utils';
 import type { ServiceResult } from '@/types';
+import { isPlanLimitKey, type PlanLimitKey } from '@/lib/plan-catalog';
 
 export async function getAllLimitOverrides(filters?: {
   shopId?: string;
@@ -80,9 +81,15 @@ export async function getLimitOverrideById(id: string) {
   return data;
 }
 
-/** Upsert one or more plan limit keys for a shop (invoices → invoices, staff → staff). */
+function parseLimitValue(value: number): number | null {
+  if (!Number.isInteger(value) || value < -1) return null;
+  return value;
+}
+
+/** Upsert one or more live plan limit keys for a shop. */
 export async function createLimitOverride(input: {
   shopId: string;
+  limits?: Partial<Record<PlanLimitKey, number>>;
   maxInvoices?: number;
   maxUsers?: number;
   expiresAt?: string;
@@ -114,22 +121,20 @@ export async function createLimitOverride(input: {
         ? `${input.reason} — ${input.notes.trim()}`
         : input.reason;
 
-    if (input.maxInvoices !== undefined) {
+    const limits: Partial<Record<PlanLimitKey, number>> = { ...(input.limits || {}) };
+    if (input.maxInvoices !== undefined) limits.invoices = input.maxInvoices;
+    if (input.maxUsers !== undefined) limits.staff = input.maxUsers;
+
+    for (const [key, raw] of Object.entries(limits)) {
+      if (!isPlanLimitKey(key) || raw === undefined) continue;
+      const value = parseLimitValue(raw);
+      if (value === null) {
+        return failure(`${key} must be -1 for unlimited, or a whole number of 0 or more`);
+      }
       rows.push({
         shop_id: input.shopId,
-        limit_key: 'invoices',
-        override_value: input.maxInvoices,
-        reason,
-        is_temporary: Boolean(input.expiresAt),
-        expires_at: input.expiresAt || null,
-        created_by: admin.id,
-      });
-    }
-    if (input.maxUsers !== undefined) {
-      rows.push({
-        shop_id: input.shopId,
-        limit_key: 'staff',
-        override_value: input.maxUsers,
+        limit_key: key,
+        override_value: value,
         reason,
         is_temporary: Boolean(input.expiresAt),
         expires_at: input.expiresAt || null,

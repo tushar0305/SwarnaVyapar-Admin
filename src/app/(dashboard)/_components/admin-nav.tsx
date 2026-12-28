@@ -83,6 +83,17 @@ const groups: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+const salesGroups: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Sales',
+    items: [
+      { name: 'Leads', href: '/leads', icon: UserRoundSearch },
+      { name: 'Discover', href: '/leads/discover', icon: MapPinned },
+      { name: 'Inquiries', href: '/leads/inquiries', icon: ClipboardList },
+    ],
+  },
+];
+
 function isItemActive(pathname: string | null, href: string) {
   if (!pathname) return false;
   if (href === '/leads') {
@@ -98,16 +109,18 @@ function isItemActive(pathname: string | null, href: string) {
 
 function NavLinks({
   expanded,
+  salesOnly,
   onNavigate,
 }: {
   expanded: boolean;
+  salesOnly: boolean;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
 
   return (
     <nav className="flex flex-col gap-5" aria-label="Admin">
-      {groups.map((group) => (
+      {(salesOnly ? salesGroups : groups).map((group) => (
         <div key={group.label}>
           <p
             className={cn(
@@ -177,11 +190,13 @@ function NavLinks({
 }
 
 export function AdminNav({
+  salesOnly = false,
   open,
   onClose,
   pinned,
   onPinnedChange,
 }: {
+  salesOnly?: boolean;
   open: boolean;
   onClose: () => void;
   pinned: boolean;
@@ -263,7 +278,7 @@ export function AdminNav({
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold-300/70 to-transparent" />
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 py-3 scrollbar-hide">
-          <NavLinks expanded={expanded} />
+          <NavLinks expanded={expanded} salesOnly={salesOnly} />
         </div>
 
         <div
@@ -326,7 +341,7 @@ export function AdminNav({
                 <div>
                   <p className="text-sm font-semibold text-ink-900">SwarnaVyapar</p>
                   <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-400">
-                    Founder control
+                    {salesOnly ? 'Sales' : 'Founder control'}
                   </p>
                 </div>
               </div>
@@ -340,7 +355,7 @@ export function AdminNav({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto px-2.5 py-3">
-              <NavLinks expanded onNavigate={onClose} />
+              <NavLinks expanded salesOnly={salesOnly} onNavigate={onClose} />
             </div>
           </aside>
         </div>

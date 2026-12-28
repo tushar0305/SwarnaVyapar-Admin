@@ -16,6 +16,17 @@ import { toast } from 'sonner';
 import { Plus } from 'lucide-react';
 import { createLimitOverride } from '@/services/limit-management.service';
 import { ShopPicker } from '../../_components/shop-picker';
+import {
+  PLAN_LIMIT_KEYS,
+  PLAN_LIMIT_LABELS,
+  type PlanLimitKey,
+} from '@/lib/plan-catalog';
+
+const emptyLimits = () =>
+  Object.fromEntries(PLAN_LIMIT_KEYS.map((key) => [key, ''])) as Record<
+    PlanLimitKey,
+    string
+  >;
 
 export function CreateLimitOverride() {
   const router = useRouter();
@@ -24,8 +35,7 @@ export function CreateLimitOverride() {
   const [shopName, setShopName] = useState('');
   const [formData, setFormData] = useState({
     shopId: '',
-    maxInvoices: '',
-    maxUsers: '',
+    limits: emptyLimits(),
     expiresAt: '',
     reason: '',
     notes: '',
@@ -39,11 +49,22 @@ export function CreateLimitOverride() {
       return;
     }
 
+    const limits: Partial<Record<PlanLimitKey, number>> = {};
+    for (const key of PLAN_LIMIT_KEYS) {
+      const raw = formData.limits[key].trim();
+      if (!raw) continue;
+      const value = Number(raw);
+      if (!Number.isInteger(value) || value < -1) {
+        toast.error(`${PLAN_LIMIT_LABELS[key]} must be -1 or a whole number`);
+        return;
+      }
+      limits[key] = value;
+    }
+
     setLoading(true);
     const result = await createLimitOverride({
       shopId: formData.shopId,
-      maxInvoices: formData.maxInvoices ? Number(formData.maxInvoices) : undefined,
-      maxUsers: formData.maxUsers ? Number(formData.maxUsers) : undefined,
+      limits,
       expiresAt: formData.expiresAt || undefined,
       reason: formData.reason,
       notes: formData.notes || undefined,
@@ -55,12 +76,12 @@ export function CreateLimitOverride() {
       setOpen(false);
       setFormData({
         shopId: '',
-        maxInvoices: '',
-        maxUsers: '',
+        limits: emptyLimits(),
         expiresAt: '',
         reason: '',
         notes: '',
       });
+      setShopName('');
       router.refresh();
     } else {
       toast.error(result.error || 'Failed to create override');
@@ -75,11 +96,12 @@ export function CreateLimitOverride() {
           Create Override
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Create Limit Override</DialogTitle>
           <DialogDescription>
-            Set custom limits for a specific shop. Leave fields empty for unlimited.
+            Override live plan limits for one shop. Leave a field empty to keep
+            the plan value. Use -1 for unlimited.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -97,28 +119,25 @@ export function CreateLimitOverride() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-sm font-medium">Max Invoices</label>
-              <Input
-                type="number"
-                min="0"
-                value={formData.maxInvoices}
-                onChange={(e) => setFormData({ ...formData, maxInvoices: e.target.value })}
-                placeholder="Leave empty for unlimited"
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium">Max Users</label>
-              <Input
-                type="number"
-                min="0"
-                value={formData.maxUsers}
-                onChange={(e) => setFormData({ ...formData, maxUsers: e.target.value })}
-                placeholder="Leave empty for unlimited"
-                className="mt-1"
-              />
-            </div>
+            {PLAN_LIMIT_KEYS.map((key) => (
+              <div key={key}>
+                <label className="text-sm font-medium">{PLAN_LIMIT_LABELS[key]}</label>
+                <Input
+                  type="number"
+                  min="-1"
+                  step="1"
+                  value={formData.limits[key]}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      limits: { ...formData.limits, [key]: e.target.value },
+                    })
+                  }
+                  placeholder="Plan default"
+                  className="mt-1"
+                />
+              </div>
+            ))}
           </div>
           <div>
             <label className="text-sm font-medium">Expires At (Optional)</label>

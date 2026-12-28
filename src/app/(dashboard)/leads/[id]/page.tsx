@@ -12,6 +12,7 @@ import { normalizeWhatsAppPhone } from '@/lib/whatsapp/phone';
 import { formatDateTime, formatNumber } from '@/lib/utils';
 import { getLeadDetail } from '@/services/lead-intelligence.service';
 import { PageHeader } from '../../_components/page-header';
+import { ShopLink } from '../../_components/admin-access-context';
 import { LeadCrmForm } from '../_components/lead-crm-form';
 import { LeadWhatsApp } from '../_components/lead-whatsapp';
 
@@ -64,9 +65,9 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
             {row.shopId ? (
               <>
                 {' · '}
-                <Link href={`/shops/${row.shopId}`} className="text-gold-700 hover:underline">
+                <ShopLink href={`/shops/${row.shopId}`} className="text-gold-700 hover:underline">
                   {row.shopName}
-                </Link>
+                </ShopLink>
               </>
             ) : (
               ' · No shop yet'

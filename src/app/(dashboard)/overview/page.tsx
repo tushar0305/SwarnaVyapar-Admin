@@ -225,8 +225,35 @@ async function OverviewBody() {
         <StatTile
           label="AI this month"
           value={formatNumber(data.product.aiUsageMonth)}
-          hint="Plan-gated usage · prepaid wallets removed"
+          hint={`${formatNumber(data.product.scanQueriesMonth)} scans · metered on usage events`}
           href="/credits"
+        />
+      </section>
+
+      <section className="grid w-full grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatTile
+          label="Virtual try-on"
+          value={formatNumber(data.product.tryonOpens7d)}
+          hint={`${formatNumber(data.product.tryonAssetsReady)} ready assets · opens, 7d`}
+          href="/analytics"
+        />
+        <StatTile
+          label="Offers and vouchers"
+          value={formatNumber(data.product.offersActive)}
+          hint={`${formatNumber(data.product.vouchersIssued)} vouchers issued`}
+          href="/analytics"
+        />
+        <StatTile
+          label="Item photos"
+          value={formatNumber(data.product.inventoryWithPhotos)}
+          hint="Inventory rows with a stored photo"
+          href="/analytics"
+        />
+        <StatTile
+          label="Purchases and B2B"
+          value={formatNumber(data.product.jewelleryPurchases)}
+          hint={`${formatNumber(data.product.b2bEstimates)} B2B estimates · ${formatNumber(data.product.pieceFollowups)} piece follow-ups`}
+          href="/analytics"
         />
       </section>
 

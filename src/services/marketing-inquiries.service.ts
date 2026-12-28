@@ -9,7 +9,7 @@ import {
   type InquiryStatus,
 } from '@/lib/marketing-inquiries';
 import { ilikeAny } from '@/lib/postgrest-filter';
-import { logAdminAction, requireAdminPermission, requireSuperAdmin } from './admin-auth.service';
+import { logAdminAction, requireSalesAdmin, requireSalesReader } from './admin-auth.service';
 
 const PAGE_SIZE = 40;
 
@@ -120,7 +120,7 @@ export async function listMarketingInquiries(filters: InquiryListFilters = {}): 
   overview: InquiryOverview;
   assignees: string[];
 }> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   const supabase = getServiceRoleClient();
 
   let query = supabase
@@ -245,7 +245,7 @@ export async function listMarketingInquiries(filters: InquiryListFilters = {}): 
 }
 
 export async function getMarketingInquiry(id: string): Promise<MarketingInquiry | null> {
-  await requireSuperAdmin();
+  await requireSalesReader();
   if (!isUuid(id)) return null;
   const supabase = getServiceRoleClient();
   const { data, error } = await supabase
@@ -267,7 +267,7 @@ export async function saveMarketingInquiry(input: {
   followUpOn: string;
   notes: string;
 }) {
-  const admin = await requireAdminPermission('manage_users');
+  const admin = await requireSalesAdmin();
   if (!isUuid(input.id)) throw new Error('Unknown inquiry');
   if (!isInquiryStatus(input.status)) throw new Error('Choose a valid status');
 

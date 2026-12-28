@@ -13,6 +13,7 @@ import {
   verifyAdminSession,
 } from '@/lib/admin-security';
 import { hasSupabasePublicEnv } from '@/lib/supabase/env';
+import { isSalesOnly, isSalesPath, SALES_HOME } from '@/lib/admin-access';
 
 const IDLE_SESSION_COOKIE = {
   httpOnly: true,
@@ -202,13 +203,21 @@ export async function proxy(request: NextRequest) {
 
     const { data: admin, error } = await supabase
       .from('super_admins')
-      .select('id, is_active')
+      .select('id, is_active, permissions')
       .eq('user_id', userId)
       .eq('is_active', true)
       .single();
 
     if (error || !admin) {
       return denyAccess(request, '/unauthorized', response);
+    }
+
+    if (isSalesOnly(admin.permissions) && !isSalesPath(request.nextUrl.pathname)) {
+      if (isNextServerAction(request)) return denyAccess(request, '/unauthorized', response);
+      return copySessionCookies(
+        response,
+        NextResponse.redirect(new URL(SALES_HOME, request.url))
+      );
     }
   }
 

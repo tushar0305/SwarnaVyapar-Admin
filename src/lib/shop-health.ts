@@ -1,7 +1,8 @@
 /** Jewellery-shop activation: first invoice is the aha. No session replay. */
 
+/** Live Starter caps. Customers and invoices are unlimited on Starter. */
 export const FREE_CAP = {
-  customers: 100,
+  customers: Number.POSITIVE_INFINITY,
   inventory: 100,
   loans: 5,
   schemes: 1,
@@ -54,7 +55,8 @@ export function isFreePlan(planId: string | null | undefined): boolean {
 export function isUpgradeReady(c: ShopHealthCounts): boolean {
   if (!isFreePlan(c.planId) || c.isSuspended) return false;
   return (
-    c.customers >= FREE_CAP.customers * UPGRADE_RATIO ||
+    (Number.isFinite(FREE_CAP.customers) &&
+      c.customers >= FREE_CAP.customers * UPGRADE_RATIO) ||
     c.inventory >= FREE_CAP.inventory * UPGRADE_RATIO ||
     c.loans >= FREE_CAP.loans * UPGRADE_RATIO ||
     c.schemes >= FREE_CAP.schemes

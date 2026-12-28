@@ -25,15 +25,16 @@ import {
   type DiscoveredLeadEvent,
   type DiscoveredLeadRow,
 } from '@/services/lead-discovery.service';
+import { ShopLink } from '../../../_components/admin-access-context';
 
 const field =
   'mt-1 h-9 w-full rounded-md border border-ink-300 bg-white px-3 text-sm text-ink-900';
 
 function Linkish({ shopId, name }: { shopId: string; name: string | null }) {
   return (
-    <a href={`/shops/${shopId}`} className="font-medium underline hover:text-gold-700">
+    <ShopLink href={`/shops/${shopId}`} className="font-medium underline hover:text-gold-700">
       {name || 'shop'}
-    </a>
+    </ShopLink>
   );
 }
 

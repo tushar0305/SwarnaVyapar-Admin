@@ -33,10 +33,12 @@ function UserChip({ name }: { name: string }) {
 
 export function AdminHeader({
   name,
+  salesOnly = false,
   pinned,
   onMenu,
 }: {
   name: string;
+  salesOnly?: boolean;
   pinned: boolean;
   onMenu: () => void;
 }) {
@@ -87,7 +89,7 @@ export function AdminHeader({
           </button>
 
           <Link
-            href="/overview"
+            href={salesOnly ? '/leads' : '/overview'}
             prefetch={false}
             className={cn('flex min-w-0 items-center gap-2.5', !pinned && 'lg:gap-0')}
             aria-label="SwarnaVyapar Admin home"
@@ -103,7 +105,7 @@ export function AdminHeader({
                 SwarnaVyapar
               </p>
               <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-ink-400">
-                Founder control
+                {salesOnly ? 'Sales' : 'Founder control'}
               </p>
             </div>
           </Link>
@@ -122,7 +124,7 @@ export function AdminHeader({
             ADMIN_CONTENT_X
           )}
         >
-          <AdminBreadcrumbs className="min-w-0 flex-1" />
+          <AdminBreadcrumbs className="min-w-0 flex-1" salesOnly={salesOnly} />
           <div className="flex shrink-0 items-center gap-3">
             <UserChip name={name} />
             {logoutButton}
@@ -132,7 +134,7 @@ export function AdminHeader({
 
       {/* Mobile / tablet: orientation without crowding the brand row */}
       <div className={cn('border-t border-ink-100/80 lg:hidden', ADMIN_CONTENT_X, 'py-1.5')}>
-        <AdminBreadcrumbs />
+        <AdminBreadcrumbs salesOnly={salesOnly} />
       </div>
     </header>
   );

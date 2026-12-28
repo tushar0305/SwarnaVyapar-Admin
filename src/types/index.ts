@@ -17,6 +17,7 @@ export interface AdminPermissions {
   manage_features: boolean;
   view_analytics: boolean;
   system_settings: boolean;
+  manage_sales?: boolean;
 }
 
 export interface AuditLogEntry {
