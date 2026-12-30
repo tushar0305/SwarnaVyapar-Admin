@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { formatDateTime } from '@/lib/utils';
 import { Activity, Search } from 'lucide-react';
 import { PageHeader } from '../_components/page-header';
+import { PaginationBar } from '../_components/pagination-bar';
+import { loadClampedPage, parsePage, paginationHref } from '@/lib/pagination';
 
 interface AuditPageProps {
   searchParams: Promise<{
@@ -19,18 +21,20 @@ interface AuditPageProps {
 type AuditFilters = Awaited<AuditPageProps['searchParams']>;
 
 async function AuditLogTable({ searchParams }: { searchParams: AuditFilters }) {
-  const page = Number(searchParams?.page) || 1;
+  const requestedPage = parsePage(searchParams?.page);
   const limit = 50;
-  const offset = (page - 1) * limit;
-
-  const { data: logs, count } = await getAuditLog({
-    action: searchParams?.action,
-    search: searchParams?.search,
-    limit,
-    offset,
+  const loaded = await loadClampedPage(requestedPage, limit, async (offset, pageSize) => {
+    const result = await getAuditLog({
+      action: searchParams?.action,
+      search: searchParams?.search,
+      limit: pageSize,
+      offset,
+    });
+    return { rows: result.data ?? [], total: result.count ?? 0 };
   });
-
-  const totalPages = count ? Math.ceil(count / limit) : 0;
+  const logs = loaded.rows;
+  const count = loaded.total;
+  const page = loaded.page;
 
   const getActionColor = (action: string) => {
     switch (action) {
@@ -160,40 +164,19 @@ async function AuditLogTable({ searchParams }: { searchParams: AuditFilters }) {
         </CardContent>
       </Card>
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-ink-600">
-            Showing {offset + 1} to {Math.min(offset + limit, count || 0)} of{' '}
-            {count} entries
-          </p>
-          <div className="flex gap-2">
-            {page > 1 && (
-              <a
-                href={`/audit?page=${page - 1}${
-                  searchParams?.action ? `&action=${searchParams.action}` : ''
-                }${searchParams?.search ? `&search=${searchParams.search}` : ''}`}
-                className="px-4 py-2 text-sm border rounded-md hover:bg-ink-50"
-              >
-                Previous
-              </a>
-            )}
-            <span className="px-4 py-2 text-sm border rounded-md bg-ink-50">
-              Page {page} of {totalPages}
-            </span>
-            {page < totalPages && (
-              <a
-                href={`/audit?page=${page + 1}${
-                  searchParams?.action ? `&action=${searchParams.action}` : ''
-                }${searchParams?.search ? `&search=${searchParams.search}` : ''}`}
-                className="px-4 py-2 text-sm border rounded-md hover:bg-ink-50"
-              >
-                Next
-              </a>
-            )}
-          </div>
-        </div>
-      )}
+      <PaginationBar
+        page={page}
+        pageSize={limit}
+        total={count}
+        noun="entries"
+        hrefForPage={(nextPage) =>
+          paginationHref(
+            '/audit',
+            { action: searchParams?.action, search: searchParams?.search },
+            nextPage
+          )
+        }
+      />
     </div>
   );
 }

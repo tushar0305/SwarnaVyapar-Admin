@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatDate } from '@/lib/utils';
 import { ExternalLink, AlertCircle } from 'lucide-react';
+import { OpenShopProfile } from './open-shop-profile';
 
 function healthPercent(shop: Shop): number {
   const raw = Number(shop.health_score);
@@ -50,6 +51,9 @@ export function ShopsTable({ shops }: ShopsTableProps) {
               </th>
               <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                 Created
+              </th>
+              <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-500">
+                Profile
               </th>
               <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                 Actions
@@ -115,14 +119,22 @@ export function ShopsTable({ shops }: ShopsTableProps) {
                   {formatDate(shop.created_at)}
                 </td>
                 <td className="px-3 py-2.5 text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => router.push(`/shops/${shop.id}/analytics`)}
-                  >
-                    Health
-                    <ExternalLink className="w-3 h-3 ml-1" />
-                  </Button>
+                  <OpenShopProfile shopId={shop.id} shopName={shop.shop_name} />
+                </td>
+                <td className="px-3 py-2.5 text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <Button variant="ghost" size="sm" asChild>
+                      <Link href={`/limits?shopId=${shop.id}`}>Limits</Link>
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => router.push(`/shops/${shop.id}/analytics`)}
+                    >
+                      Health
+                      <ExternalLink className="w-3 h-3 ml-1" />
+                    </Button>
+                  </div>
                 </td>
               </tr>
             ))}

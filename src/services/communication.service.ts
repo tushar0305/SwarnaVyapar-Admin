@@ -1,7 +1,16 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { getServiceRoleClient } from '@/lib/supabase/admin';
-import { authActorId } from '@/lib/admin-ids';
+import { authActorId, isUuid } from '@/lib/admin-ids';
+import {
+  isTicketPriority,
+  isTicketStatus,
+  isWorkingTicketStatus,
+  ticketPriorityRank,
+  type TicketPriority,
+  type TicketStatus,
+} from '@/lib/support-tickets';
 import {
   requireSuperAdmin,
   requireAdminPermission,
@@ -30,9 +39,61 @@ interface SupportTicket {
   shopId: string;
   subject: string;
   description: string;
-  priority: 'low' | 'medium' | 'high' | 'urgent';
-  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  priority: TicketPriority;
+  status: TicketStatus;
   category?: string;
+}
+
+export type SupportTicketRow = {
+  id: string;
+  shop_id: string;
+  subject: string;
+  description: string;
+  priority: string;
+  status: string;
+  category: string | null;
+  resolution: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at: string | null;
+  shop:
+    | {
+        id: string;
+        shop_name: string | null;
+        email: string | null;
+        phone_number: string | null;
+      }
+    | {
+        id: string;
+        shop_name: string | null;
+        email: string | null;
+        phone_number: string | null;
+      }[]
+    | null;
+};
+
+export type SupportTicketFilters = {
+  status?: string;
+  queue?: 'working' | 'all';
+  priority?: string;
+  shopId?: string;
+};
+
+function revalidateTicketSurfaces(shopId?: string | null) {
+  revalidatePath('/communications');
+  revalidatePath('/overview');
+  if (shopId) revalidatePath(`/shops/${shopId}`);
+}
+
+function sortTicketsForQueue(rows: SupportTicketRow[], working: boolean) {
+  return [...rows].sort((a, b) => {
+    if (working) {
+      const rank = ticketPriorityRank(a.priority) - ticketPriorityRank(b.priority);
+      if (rank !== 0) return rank;
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    }
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
 }
 
 const EMAIL_NOT_CONFIGURED =
@@ -178,43 +239,94 @@ export async function createSupportTicket(ticket: Omit<SupportTicket, 'status'>)
     `Created ${ticket.priority} priority support ticket`
   );
 
+  revalidateTicketSurfaces(ticket.shopId);
   return data;
 }
 
 /**
  * Get all support tickets
  */
-export async function getAllSupportTickets(filters?: {
-  status?: string;
-  priority?: string;
-  shopId?: string;
-}) {
+export async function getAllSupportTickets(
+  filters?: SupportTicketFilters
+): Promise<SupportTicketRow[]> {
   await requireAdminPermission('manage_shops');
   const supabase = getServiceRoleClient();
 
   let query = supabase
     .from('support_tickets')
-    .select(`
-      *,
-      shop:shops(id, shop_name, email)
-    `)
+    .select(
+      `
+      id,
+      shop_id,
+      subject,
+      description,
+      priority,
+      status,
+      category,
+      resolution,
+      created_at,
+      updated_at,
+      resolved_at,
+      shop:shops(id, shop_name, email, phone_number)
+    `
+    )
     .order('created_at', { ascending: false })
     .limit(200);
 
-  if (filters?.status) {
+  if (filters?.status && isTicketStatus(filters.status)) {
     query = query.eq('status', filters.status);
+  } else if (filters?.queue === 'working') {
+    query = query.in('status', ['open', 'in_progress']);
   }
-  if (filters?.priority) {
+  if (filters?.priority && isTicketPriority(filters.priority)) {
     query = query.eq('priority', filters.priority);
   }
-  if (filters?.shopId) {
+  if (filters?.shopId && isUuid(filters.shopId)) {
     query = query.eq('shop_id', filters.shopId);
   }
 
   const { data, error } = await query;
   if (error) throw error;
 
-  return data || [];
+  const rows = (data || []) as SupportTicketRow[];
+  const working =
+    filters?.queue === 'working' ||
+    filters?.status === 'open' ||
+    filters?.status === 'in_progress';
+  return sortTicketsForQueue(rows, working);
+}
+
+/**
+ * Working tickets for the control center after login.
+ * Open and in-progress only, urgent first.
+ */
+export async function getOpenTicketsForDashboard(limit = 50): Promise<SupportTicketRow[]> {
+  await requireAdminPermission('view_analytics');
+  const supabase = getServiceRoleClient();
+  const { data, error } = await supabase
+    .from('support_tickets')
+    .select(
+      `
+      id,
+      shop_id,
+      subject,
+      description,
+      priority,
+      status,
+      category,
+      resolution,
+      created_at,
+      updated_at,
+      resolved_at,
+      shop:shops(id, shop_name, email, phone_number)
+    `
+    )
+    .in('status', ['open', 'in_progress'])
+    .order('created_at', { ascending: true })
+    .limit(50);
+
+  if (error) throw error;
+  return sortTicketsForQueue((data || []) as SupportTicketRow[], true).slice(0, limit);
 }
 
 /**
@@ -222,10 +334,13 @@ export async function getAllSupportTickets(filters?: {
  */
 export async function updateSupportTicketStatus(
   ticketId: string,
-  status: 'open' | 'in_progress' | 'resolved' | 'closed',
+  status: TicketStatus,
   resolution?: string
 ) {
   const admin = await assertAdminPermission('manage_shops');
+  if (!isTicketStatus(status)) {
+    throw new Error('Invalid ticket status');
+  }
   const supabase = getServiceRoleClient();
 
   const updates: Record<string, string | null> = {
@@ -239,12 +354,17 @@ export async function updateSupportTicketStatus(
     if (resolution) {
       updates.resolution = resolution;
     }
+  } else if (isWorkingTicketStatus(status)) {
+    updates.resolved_at = null;
+    updates.resolved_by = null;
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('support_tickets')
     .update(updates)
-    .eq('id', ticketId);
+    .eq('id', ticketId)
+    .select('shop_id')
+    .maybeSingle();
 
   if (error) throw error;
 
@@ -255,6 +375,8 @@ export async function updateSupportTicketStatus(
     { status, resolution },
     `Updated ticket status to ${status}`
   );
+
+  revalidateTicketSurfaces(data?.shop_id);
 }
 
 /**

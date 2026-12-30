@@ -69,7 +69,7 @@ export function WhatsAppConnection({ initial }: { initial: WhatsAppStatus }) {
           <p className="text-sm text-ink-500">Default admin template</p>
           <p className="text-sm font-medium text-ink-900">
             {status.templateName}
-            {status.templateStatus ? ` · ${status.templateStatus}` : ''}
+            {status.templateStatus ? ` · ${status.templateStatus}` : ' · status unknown'}
             {status.templateCategory ? ` · ${status.templateCategory}` : ''}
           </p>
         </div>

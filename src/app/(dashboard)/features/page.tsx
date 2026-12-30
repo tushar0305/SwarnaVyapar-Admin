@@ -16,14 +16,30 @@ import {
 import { SyncPlanFeatures } from './_components/sync-plan-features';
 import { PageHeader } from '../_components/page-header';
 import {
+  PLAN_FEATURE_DESCRIPTIONS,
   PLAN_FEATURE_KEYS,
   PLAN_FEATURE_LABELS,
   PLAN_LIMIT_KEYS,
   PLAN_LIMIT_LABELS,
   formatPlanLimit,
 } from '@/lib/plan-catalog';
+import { PaginationBar } from '../_components/pagination-bar';
+import {
+  TABLE_PAGE_SIZE,
+  clampPage,
+  parsePage,
+  paginationHref,
+  slicePage,
+} from '@/lib/pagination';
 
-export default async function FeaturesPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function FeaturesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; overridePage?: string }>;
+}) {
+  const params = await searchParams;
   const [flags, stats, overrides, plans] = await Promise.all([
     getAllFeatureFlags(),
     getFeatureFlagsStatistics(),
@@ -31,12 +47,29 @@ export default async function FeaturesPage() {
     getLivePlans().catch(() => []),
   ]);
 
+  const sortedFlags = [...flags].sort((a, b) => {
+    const ai = PLAN_FEATURE_KEYS.indexOf(a.feature_key as (typeof PLAN_FEATURE_KEYS)[number]);
+    const bi = PLAN_FEATURE_KEYS.indexOf(b.feature_key as (typeof PLAN_FEATURE_KEYS)[number]);
+    if (ai === -1 && bi === -1) return a.name.localeCompare(b.name);
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+  const flagPage = clampPage(parsePage(params.page), sortedFlags.length, TABLE_PAGE_SIZE);
+  const pageFlags = slicePage(sortedFlags, flagPage, TABLE_PAGE_SIZE);
+  const overridePage = clampPage(
+    parsePage(params.overridePage),
+    overrides.length,
+    TABLE_PAGE_SIZE
+  );
+  const pageOverrides = slicePage(overrides, overridePage, TABLE_PAGE_SIZE);
+
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Product"
         title="Feature flags"
-        subtitle="Plan entitlements live on plans.features. A flag that is off is a global kill. Shop overrides need a matching flag key."
+        subtitle="Live entitlements follow the current SwarnaVyapar plans. A flag that is off is a global kill. Shop overrides need a matching flag key."
         actions={
           <>
             <SyncPlanFeatures />
@@ -75,12 +108,17 @@ export default async function FeaturesPage() {
                     {PLAN_FEATURE_KEYS.map((key) => (
                       <tr key={key}>
                         <td className="px-3 py-2 text-sm text-ink-900">
-                          {PLAN_FEATURE_LABELS[key]}
+                          <div>{PLAN_FEATURE_LABELS[key]}</div>
+                          <div className="text-xs text-ink-500">{PLAN_FEATURE_DESCRIPTIONS[key]}</div>
                         </td>
                         {plans.map((plan) => (
                           <td key={plan.id} className="px-3 py-2 text-sm">
-                            {plan.features[key] ? (
-                              <span className="text-emerald-700">On</span>
+                            {key === 'google_reviews' && !plan.features[key] ? (
+                              <span className="text-ink-500">₹499 once</span>
+                            ) : plan.features[key] ? (
+                              <span className="text-emerald-700">
+                                {key === 'google_reviews' ? 'Included' : 'On'}
+                              </span>
                             ) : (
                               <span className="text-ink-400">Off</span>
                             )}
@@ -196,30 +234,53 @@ export default async function FeaturesPage() {
             </p>
           ) : (
             <FeatureOverrideForm
-              flags={flags.map((flag) => ({ feature_key: flag.feature_key, name: flag.name }))}
+              flags={PLAN_FEATURE_KEYS.filter((key) =>
+                flags.some((flag) => flag.feature_key === key)
+              ).map((key) => ({
+                feature_key: key,
+                name: flags.find((flag) => flag.feature_key === key)?.name || PLAN_FEATURE_LABELS[key],
+              }))}
             />
           )}
           {overrides.length === 0 ? (
             <p className="text-sm text-ink-500">No shop overrides yet.</p>
           ) : (
-            <ul className="divide-y divide-ink-50">
-              {overrides.map((row) => (
-                <li key={row.id} className="flex items-center justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink-900">
-                      {(Array.isArray(row.shop) ? row.shop[0]?.shop_name : row.shop?.shop_name) ||
-                        'Shop'}{' '}
-                      · {row.feature_key}
-                    </p>
-                    <p className="text-xs text-ink-500">
-                      {row.is_enabled ? 'On' : 'Off'}
-                      {row.reason ? ` · ${row.reason}` : ''}
-                    </p>
-                  </div>
-                  <RemoveFeatureOverride id={row.id} />
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-3">
+              <ul className="divide-y divide-ink-50">
+                {pageOverrides.map((row) => (
+                  <li key={row.id} className="flex items-center justify-between gap-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-ink-900">
+                        {(Array.isArray(row.shop) ? row.shop[0]?.shop_name : row.shop?.shop_name) ||
+                          'Shop'}{' '}
+                        · {row.feature_key}
+                      </p>
+                      <p className="text-xs text-ink-500">
+                        {row.is_enabled ? 'On' : 'Off'}
+                        {row.reason ? ` · ${row.reason}` : ''}
+                      </p>
+                    </div>
+                    <RemoveFeatureOverride id={row.id} />
+                  </li>
+                ))}
+              </ul>
+              <PaginationBar
+                page={overridePage}
+                pageSize={TABLE_PAGE_SIZE}
+                total={overrides.length}
+                noun="overrides"
+                hrefForPage={(nextPage) =>
+                  paginationHref(
+                    '/features',
+                    {
+                      page: flagPage > 1 ? String(flagPage) : undefined,
+                    },
+                    nextPage,
+                    'overridePage'
+                  )
+                }
+              />
+            </div>
           )}
         </CardContent>
       </Card>
@@ -261,7 +322,7 @@ export default async function FeaturesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-50">
-                  {flags.map((flag) => (
+                  {pageFlags.map((flag) => (
                     <tr key={flag.id} className="hover:bg-ink-50 transition-colors">
                       <td className="px-3 py-2.5">
                         <div>
@@ -313,6 +374,25 @@ export default async function FeaturesPage() {
               </table>
             </div>
           )}
+          {flags.length > 0 ? (
+            <div className="mt-4">
+              <PaginationBar
+                page={flagPage}
+                pageSize={TABLE_PAGE_SIZE}
+                total={sortedFlags.length}
+                noun="flags"
+                hrefForPage={(nextPage) =>
+                  paginationHref(
+                    '/features',
+                    {
+                      overridePage: overridePage > 1 ? String(overridePage) : undefined,
+                    },
+                    nextPage
+                  )
+                }
+              />
+            </div>
+          ) : null}
         </CardContent>
       </Card>
     </div>

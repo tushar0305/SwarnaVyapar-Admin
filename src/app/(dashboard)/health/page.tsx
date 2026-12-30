@@ -12,6 +12,16 @@ import { getRecentJobRuns } from '@/services/tenant.service';
 import { formatDateTime } from '@/lib/utils';
 import { PageHeader } from '../_components/page-header';
 import { PageSkeleton } from '../_components/page-skeleton';
+import { PaginationBar } from '../_components/pagination-bar';
+import {
+  TABLE_PAGE_SIZE,
+  clampPage,
+  parsePage,
+  paginationHref,
+  slicePage,
+} from '@/lib/pagination';
+
+export const dynamic = 'force-dynamic';
 
 const statusColors = {
   healthy: 'bg-emerald-100 text-emerald-700',
@@ -35,7 +45,7 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-async function HealthBody() {
+async function HealthBody({ page }: { page: number }) {
   const [dbHealth, services, snapshots, errorMetrics, jobRuns] = await Promise.all([
     safe(() => getDatabaseHealth(), {
       status: 'down' as const,
@@ -58,6 +68,8 @@ async function HealthBody() {
     if (!latestByJob.has(run.job_name)) latestByJob.set(run.job_name, run);
   }
   const jobs = [...latestByJob.values()].sort((a, b) => a.job_name.localeCompare(b.job_name));
+  const jobPage = clampPage(page, jobs.length, TABLE_PAGE_SIZE);
+  const pageJobs = slicePage(jobs, jobPage, TABLE_PAGE_SIZE);
   const failures = jobRuns.filter((run) => run.status !== 'success').slice(0, 10);
 
   return (
@@ -139,7 +151,7 @@ async function HealthBody() {
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {jobs.map((job) => (
+                  {pageJobs.map((job) => (
                     <tr key={job.job_name}>
                       <td className="py-2 font-medium text-ink-900">{job.job_name}</td>
                       <td className="py-2">
@@ -163,6 +175,17 @@ async function HealthBody() {
               </table>
             </div>
           )}
+          {jobs.length > 0 ? (
+            <div className="mt-4">
+              <PaginationBar
+                page={jobPage}
+                pageSize={TABLE_PAGE_SIZE}
+                total={jobs.length}
+                noun="jobs"
+                hrefForPage={(nextPage) => paginationHref('/health', {}, nextPage)}
+              />
+            </div>
+          ) : null}
           {failures.length > 0 ? (
             <div className="mt-4 space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
@@ -268,7 +291,14 @@ async function HealthBody() {
   );
 }
 
-export default function HealthPage() {
+export default async function HealthPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const params = await searchParams;
+  const page = parsePage(params.page);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -277,7 +307,7 @@ export default function HealthPage() {
         subtitle="Live database, services, cron jobs, and recent failures."
       />
       <Suspense fallback={<PageSkeleton hideHeader metrics={3} panels={2} />}>
-        <HealthBody />
+        <HealthBody page={page} />
       </Suspense>
     </div>
   );

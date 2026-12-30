@@ -1,10 +1,12 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { getAllShops } from '@/services/shop-management.service';
+import { loadClampedPage, parsePage, paginationHref } from '@/lib/pagination';
 import { ShopsTable } from './_components/shops-table';
 import { PageHeader } from '../_components/page-header';
 import { PageFrame } from '../_components/page-frame';
 import { PageSkeleton } from '../_components/page-skeleton';
+import { PaginationBar } from '../_components/pagination-bar';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,56 +20,30 @@ async function ShopsData({
   page: number;
 }) {
   const pageSize = 50;
-  const { shops, total } = await getAllShops({
-    limit: pageSize,
-    offset: (page - 1) * pageSize,
-    search: q,
-    status: status && status !== 'all' ? status : undefined,
+  const loaded = await loadClampedPage(page, pageSize, async (offset, limit) => {
+    const result = await getAllShops({
+      limit,
+      offset,
+      search: q,
+      status: status && status !== 'all' ? status : undefined,
+    });
+    return { rows: result.shops, total: result.total };
   });
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ink-600">
-        Showing {shops.length} of {total} shops
-      </p>
-      <ShopsTable shops={shops} />
-      {pageCount > 1 ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-ink-600">
-            Page {page} of {pageCount}
-          </p>
-          <div className="flex gap-2">
-            {page > 1 ? (
-              <Link
-                href={shopQuery(q, status, page - 1)}
-                className="rounded-md border border-ink-200 bg-white px-3 py-2 text-sm hover:bg-ink-50"
-              >
-                Previous
-              </Link>
-            ) : null}
-            {page < pageCount ? (
-              <Link
-                href={shopQuery(q, status, page + 1)}
-                className="rounded-md border border-ink-200 bg-white px-3 py-2 text-sm hover:bg-ink-50"
-              >
-                Next
-              </Link>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
+      <ShopsTable shops={loaded.rows} />
+      <PaginationBar
+        page={loaded.page}
+        pageSize={pageSize}
+        total={loaded.total}
+        noun="shops"
+        hrefForPage={(nextPage) =>
+          paginationHref('/shops', { q, status: status !== 'all' ? status : undefined }, nextPage)
+        }
+      />
     </div>
   );
-}
-
-function shopQuery(q: string | undefined, status: string | undefined, page: number) {
-  const params = new URLSearchParams();
-  if (q) params.set('q', q);
-  if (status && status !== 'all') params.set('status', status);
-  if (page > 1) params.set('page', String(page));
-  const query = params.toString();
-  return query ? `/shops?${query}` : '/shops';
 }
 
 export default async function ShopsPage({
@@ -79,7 +55,7 @@ export default async function ShopsPage({
   const q = params.q?.trim() || undefined;
   const status =
     params.status === 'active' || params.status === 'suspended' ? params.status : 'all';
-  const page = Math.max(1, Number(params.page) || 1);
+  const page = parsePage(params.page);
 
   return (
     <PageFrame>

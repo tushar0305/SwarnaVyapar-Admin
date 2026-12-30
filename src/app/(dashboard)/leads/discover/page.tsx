@@ -26,13 +26,47 @@ import { DiscoveredLeadsTable } from './_components/discovered-leads-table';
 import { FunnelAnalytics } from './_components/funnel-analytics';
 import { MarketMapDynamic } from './_components/map-dynamic';
 import { RunHistory } from './_components/run-history';
+import { PaginationBar } from '../../_components/pagination-bar';
+import {
+  TABLE_PAGE_SIZE,
+  clampPage,
+  loadClampedPage,
+  parsePage,
+  paginationHref,
+  slicePage,
+} from '@/lib/pagination';
 
 export const dynamic = 'force-dynamic';
+
+const RUN_PAGE_SIZE = 8;
 
 function readParam(value: string | string[] | undefined): string | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
   const trimmed = raw?.trim();
   return trimmed || undefined;
+}
+
+function discoverHref(
+  filters: DiscoveryListFilters,
+  extras: { areaPage?: number; runPage?: number },
+  page = Number(filters.page) || 1
+) {
+  return paginationHref(
+    '/leads/discover',
+    {
+      q: filters.q,
+      city: filters.city,
+      status: filters.status,
+      contact: filters.contact,
+      band: filters.band,
+      digitalGap: filters.digitalGap,
+      due: filters.due,
+      sort: filters.sort,
+      areaPage: extras.areaPage && extras.areaPage > 1 ? String(extras.areaPage) : undefined,
+      runPage: extras.runPage && extras.runPage > 1 ? String(extras.runPage) : undefined,
+    },
+    page
+  );
 }
 
 export default async function LeadDiscoverPage({
@@ -53,11 +87,16 @@ export default async function LeadDiscoverPage({
     page: readParam(params.page),
   };
 
-  const [usage, board, runs, areas, mapPoints, aiConfig, cities, funnel, savedSearches] =
+  const requestedRunPage = parsePage(params.runPage);
+  const [usage, board, latestRuns, runBoard, areas, mapPoints, aiConfig, cities, funnel, savedSearches] =
     await Promise.all([
       getSerpApiUsage(),
       listDiscoveredLeads(filters),
-      listDiscoveryRuns(8),
+      listDiscoveryRuns(1, 0),
+      loadClampedPage(requestedRunPage, RUN_PAGE_SIZE, async (offset, limit) => {
+        const result = await listDiscoveryRuns(limit, offset);
+        return { rows: result.rows, total: result.total };
+      }),
       getDiscoveryAreaAnalytics(),
       listMarketMapPoints(),
       getAiSalesConfig(),
@@ -66,10 +105,11 @@ export default async function LeadDiscoverPage({
       listSavedDiscoverySearches(),
     ]);
 
-  const pageCount = Math.max(1, Math.ceil(board.total / board.pageSize));
   const usageTone = usage.used >= SERPAPI_FREE_WARN_AT ? 'attention' : 'default';
-
-  const lastRun = runs[0];
+  const areaPage = clampPage(parsePage(params.areaPage), areas.length, TABLE_PAGE_SIZE);
+  const areaRows = slicePage(areas, areaPage, TABLE_PAGE_SIZE);
+  const runs = runBoard.rows;
+  const lastRun = latestRuns.rows[0];
   const lastEfficiency =
     lastRun && lastRun.billed > 0
       ? Math.round((lastRun.upserted / lastRun.billed) * 10) / 10
@@ -163,7 +203,34 @@ export default async function LeadDiscoverPage({
           <CardTitle className="text-base">Area opportunity ranking</CardTitle>
         </CardHeader>
         <CardContent>
-          <AreaAnalytics rows={areas} />
+          <div className="space-y-3">
+            <AreaAnalytics rows={areaRows} />
+            <PaginationBar
+              page={areaPage}
+              pageSize={TABLE_PAGE_SIZE}
+              total={areas.length}
+              noun="areas"
+              hrefForPage={(nextPage) =>
+                paginationHref(
+                  '/leads/discover',
+                  {
+                    q: filters.q,
+                    city: filters.city,
+                    status: filters.status,
+                    contact: filters.contact,
+                    band: filters.band,
+                    digitalGap: filters.digitalGap,
+                    due: filters.due,
+                    sort: filters.sort,
+                    page: board.page > 1 ? String(board.page) : undefined,
+                    runPage: runBoard.page > 1 ? String(runBoard.page) : undefined,
+                  },
+                  nextPage,
+                  'areaPage'
+                )
+              }
+            />
+          </div>
         </CardContent>
       </Card>
 
@@ -172,7 +239,34 @@ export default async function LeadDiscoverPage({
           <CardTitle className="text-base">Recent runs · cost efficiency</CardTitle>
         </CardHeader>
         <CardContent>
-          <RunHistory runs={runs} />
+          <div className="space-y-3">
+            <RunHistory runs={runs} />
+            <PaginationBar
+              page={runBoard.page}
+              pageSize={RUN_PAGE_SIZE}
+              total={runBoard.total}
+              noun="runs"
+              hrefForPage={(nextPage) =>
+                paginationHref(
+                  '/leads/discover',
+                  {
+                    q: filters.q,
+                    city: filters.city,
+                    status: filters.status,
+                    contact: filters.contact,
+                    band: filters.band,
+                    digitalGap: filters.digitalGap,
+                    due: filters.due,
+                    sort: filters.sort,
+                    page: board.page > 1 ? String(board.page) : undefined,
+                    areaPage: areaPage > 1 ? String(areaPage) : undefined,
+                  },
+                  nextPage,
+                  'runPage'
+                )
+              }
+            />
+          </div>
         </CardContent>
       </Card>
 
@@ -196,33 +290,17 @@ export default async function LeadDiscoverPage({
         </CardHeader>
         <CardContent>
           <DiscoveredLeadsTable rows={board.rows} filters={filters} />
-          {pageCount > 1 ? (
-            <div className="mt-4 flex flex-wrap gap-2 text-sm">
-              {Array.from({ length: pageCount }, (_, i) => i + 1).map((page) => {
-                const next = new URLSearchParams();
-                for (const [key, value] of Object.entries(filters)) {
-                  if (value && key !== 'page') next.set(key, value);
-                }
-                if (page > 1) next.set('page', String(page));
-                const href = next.toString()
-                  ? `/leads/discover?${next.toString()}`
-                  : '/leads/discover';
-                return (
-                  <Link
-                    key={page}
-                    href={href}
-                    className={
-                      page === board.page
-                        ? 'rounded-md bg-ink-900 px-2.5 py-1 text-white'
-                        : 'rounded-md border border-ink-200 px-2.5 py-1 text-ink-600 hover:bg-ink-50'
-                    }
-                  >
-                    {page}
-                  </Link>
-                );
-              })}
-            </div>
-          ) : null}
+          <div className="mt-4">
+            <PaginationBar
+              page={board.page}
+              pageSize={board.pageSize}
+              total={board.total}
+              noun="prospects"
+              hrefForPage={(nextPage) =>
+                discoverHref(filters, { areaPage, runPage: runBoard.page }, nextPage)
+              }
+            />
+          </div>
         </CardContent>
       </Card>
     </PageFrame>

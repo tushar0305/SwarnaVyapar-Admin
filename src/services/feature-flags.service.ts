@@ -8,6 +8,7 @@ import { requireSuperAdmin, logAdminAction, assertAdminPermission } from './admi
 import { success, failure } from '@/lib/utils';
 import type { ServiceResult } from '@/types';
 import {
+  PLAN_FEATURE_DESCRIPTIONS,
   PLAN_FEATURE_KEYS,
   PLAN_FEATURE_LABELS,
 } from '@/lib/plan-catalog';
@@ -74,7 +75,7 @@ export async function getAllFeatureFlags(filters?: {
   let query = supabase
     .from('feature_flags')
     .select('*')
-    .order('created_at', { ascending: false });
+    .order('name', { ascending: true });
 
   if (filters?.enabled !== undefined) {
     query = query.eq('is_enabled_globally', filters.enabled);
@@ -420,43 +421,62 @@ export async function getFeatureFlagsStatistics() {
 
 /**
  * Insert missing plan feature keys so shop overrides can target live entitlements.
- * New rows stay available (`is_enabled_globally: true`). Off means a global kill.
+ * Existing keys keep their kill-switch state. Names and descriptions follow the product catalog.
  */
 export async function syncPlanFeatureFlags(): Promise<
-  ServiceResult<{ inserted: number }>
+  ServiceResult<{ inserted: number; updated: number }>
 > {
   try {
     await assertAdminPermission('manage_features');
     const supabase = getServiceRoleClient();
     const { data: existing, error: readError } = await supabase
       .from('feature_flags')
-      .select('feature_key');
+      .select('id, feature_key, name, description');
     if (readError) throw readError;
 
-    const have = new Set((existing || []).map((row) => row.feature_key));
-    const rows = PLAN_FEATURE_KEYS.filter((key) => !have.has(key)).map((key) => ({
+    const byKey = new Map((existing || []).map((row) => [row.feature_key, row]));
+    const inserts = PLAN_FEATURE_KEYS.filter((key) => !byKey.has(key)).map((key) => ({
       feature_key: key,
       name: PLAN_FEATURE_LABELS[key],
-      description: 'Plan entitlement kill switch. Off disables this feature for every shop.',
+      description: PLAN_FEATURE_DESCRIPTIONS[key],
       is_enabled_globally: true,
       rollout_percentage: 100,
     }));
 
-    if (rows.length > 0) {
-      const { error } = await supabase.from('feature_flags').insert(rows);
+    if (inserts.length > 0) {
+      const { error } = await supabase.from('feature_flags').insert(inserts);
       if (error) throw error;
+    }
+
+    let updated = 0;
+    for (const key of PLAN_FEATURE_KEYS) {
+      const row = byKey.get(key);
+      if (!row) continue;
+      if (row.name === PLAN_FEATURE_LABELS[key] && row.description === PLAN_FEATURE_DESCRIPTIONS[key]) {
+        continue;
+      }
+      const { error } = await supabase
+        .from('feature_flags')
+        .update({
+          name: PLAN_FEATURE_LABELS[key],
+          description: PLAN_FEATURE_DESCRIPTIONS[key],
+          updated_at: new Date().toISOString(),
+        })
+        .eq('feature_key', key);
+      if (error) throw error;
+      updated += 1;
     }
 
     await logAdminAction(
       'feature_flags_synced',
       'feature_flag',
       'plan-catalog',
-      { inserted: rows.length },
-      `Synced ${rows.length} plan feature keys`
+      { inserted: inserts.length, updated },
+      `Synced ${inserts.length} new and ${updated} renamed plan feature keys`
     );
 
     revalidatePath('/features');
-    return success({ inserted: rows.length });
+    return success({ inserted: inserts.length, updated });
   } catch (error: unknown) {
     return failure(
       error instanceof Error ? error.message : 'Failed to sync plan feature keys'

@@ -20,10 +20,12 @@ export function SyncPlanFeatures() {
         const result = await syncPlanFeatureFlags();
         setLoading(false);
         if (result.success) {
+          const inserted = result.data?.inserted || 0;
+          const updated = result.data?.updated || 0;
           toast.success(
-            result.data?.inserted
-              ? `Added ${result.data.inserted} plan feature keys`
-              : 'Plan feature keys are already present'
+            inserted || updated
+              ? `Updated plan features: ${inserted} added, ${updated} renamed`
+              : 'Plan feature keys already match the product'
           );
           router.refresh();
         } else {

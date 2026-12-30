@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { WhatsAppComposer } from './whatsapp-composer';
+import { normalizeWhatsAppPhone } from '@/lib/whatsapp/phone';
 
 export function ShopWhatsAppDialog({
   shopId,
@@ -25,11 +26,12 @@ export function ShopWhatsAppDialog({
   defaultMessage?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const reachable = Boolean(normalizeWhatsAppPhone(phone));
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={!phone}>
+        <Button variant="outline" size="sm" disabled={!reachable}>
           <MessageCircle className="mr-1 h-3.5 w-3.5" />
           WhatsApp
         </Button>
@@ -43,11 +45,12 @@ export function ShopWhatsAppDialog({
           </DialogDescription>
         </DialogHeader>
         <WhatsAppComposer
-          shops={[{ id: shopId, name: shopName, phone, reachable: Boolean(phone) }]}
+          shops={[{ id: shopId, name: shopName, phone, reachable }]}
           defaultShopId={shopId}
           defaultMessage={defaultMessage}
           defaultMode="session"
           compact
+          lockShop
         />
       </DialogContent>
     </Dialog>

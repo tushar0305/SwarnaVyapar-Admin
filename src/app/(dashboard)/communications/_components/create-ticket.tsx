@@ -70,19 +70,24 @@ export function CreateTicketDialog({ shopId, shopName }: CreateTicketDialogProps
       <DialogTrigger asChild>
         <Button variant="outline" className="gap-2">
           <Send className="w-4 h-4" />
-          New Support Ticket
+          New ticket
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[600px]">
         <DialogHeader>
-          <DialogTitle>Create Support Ticket</DialogTitle>
+          <DialogTitle>Log a support ticket</DialogTitle>
           <DialogDescription>
-            Create a new support ticket for a shop
+            Use this when a shop reports an issue on a call, WhatsApp, or email.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-4">
-            {!shopId && (
+            {shopId ? (
+              <div className="rounded-lg bg-ink-50 p-3">
+                <p className="text-sm text-ink-600">Shop</p>
+                <p className="font-medium">{shopName || 'Selected shop'}</p>
+              </div>
+            ) : (
               <div>
                 <Label>Shop</Label>
                 <ShopPicker
@@ -93,13 +98,6 @@ export function CreateTicketDialog({ shopId, shopName }: CreateTicketDialogProps
                     setShopLabel(shop.name);
                   }}
                 />
-              </div>
-            )}
-
-            {shopName && (
-              <div className="p-3 bg-ink-50 rounded-lg">
-                <p className="text-sm text-ink-600">Shop</p>
-                <p className="font-medium">{shopName}</p>
               </div>
             )}
 

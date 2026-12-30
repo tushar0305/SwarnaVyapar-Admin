@@ -400,18 +400,24 @@ export async function getSerpApiUsage(): Promise<{
   };
 }
 
-export async function listDiscoveryRuns(limit = 8): Promise<DiscoveryRunRow[]> {
+export async function listDiscoveryRuns(
+  limit = 8,
+  offset = 0
+): Promise<{ rows: DiscoveryRunRow[]; total: number }> {
   await requireSalesReader();
   const supabase = getServiceRoleClient();
-  const { data, error } = await supabase
+  const safeLimit = Math.min(Math.max(limit, 1), 100);
+  const safeOffset = Math.max(offset, 0);
+  const { data, error, count } = await supabase
     .from('admin_discovery_runs')
     .select(
-      'id, city, area, neighbourhood, keywords, radius_km, max_pages, searched, cached, billed, fetched, in_radius, upserted, month_used, created_at'
+      'id, city, area, neighbourhood, keywords, radius_km, max_pages, searched, cached, billed, fetched, in_radius, upserted, month_used, created_at',
+      { count: 'exact' }
     )
     .order('created_at', { ascending: false })
-    .limit(limit);
+    .range(safeOffset, safeOffset + safeLimit - 1);
   if (error) throw new Error(error.message);
-  return (data || []) as DiscoveryRunRow[];
+  return { rows: (data || []) as DiscoveryRunRow[], total: count ?? 0 };
 }
 
 function nearestPresetCity(lat: number, lon: number) {

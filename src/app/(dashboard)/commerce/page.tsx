@@ -2,17 +2,27 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { getCommandCenter } from '@/services/command-center.service';
 import { formatCurrency, formatNumber } from '@/lib/utils';
+import {
+  TABLE_PAGE_SIZE,
+  clampPage,
+  parsePage,
+  paginationHref,
+  slicePage,
+} from '@/lib/pagination';
 import { Metric } from '../_components/metric';
 import { PageHeader } from '../_components/page-header';
 import { PageFrame } from '../_components/page-frame';
 import { PageSkeleton } from '../_components/page-skeleton';
 import { EmptyState } from '../_components/empty-state';
+import { PaginationBar } from '../_components/pagination-bar';
 
 export const dynamic = 'force-dynamic';
 
-async function CommerceBody() {
+async function CommerceBody({ page }: { page: number }) {
   const data = await getCommandCenter();
   const rows = [...data.tenants].sort((a, b) => b.gmv30d - a.gmv30d);
+  const safePage = clampPage(page, rows.length, TABLE_PAGE_SIZE);
+  const pageRows = slicePage(rows, safePage, TABLE_PAGE_SIZE);
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -62,7 +72,7 @@ async function CommerceBody() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-50">
-                {rows.map((shop) => (
+                {pageRows.map((shop) => (
                   <tr key={shop.id} className="hover:bg-ink-50/80">
                     <td className="px-4 py-3">
                       <Link
@@ -98,11 +108,25 @@ async function CommerceBody() {
           )}
         </div>
       </div>
+      <PaginationBar
+        page={safePage}
+        pageSize={TABLE_PAGE_SIZE}
+        total={rows.length}
+        noun="shops"
+        hrefForPage={(nextPage) => paginationHref('/commerce', {}, nextPage)}
+      />
     </div>
   );
 }
 
-export default function CommercePage() {
+export default async function CommercePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const params = await searchParams;
+  const page = parsePage(params.page);
+
   return (
     <PageFrame>
       <PageHeader
@@ -111,7 +135,7 @@ export default function CommercePage() {
         subtitle="What shops sold and collected in the last 30 days. This is customer money, not SwarnaVyapar revenue."
       />
       <Suspense fallback={<PageSkeleton hideHeader metrics={4} panels={1} />}>
-        <CommerceBody />
+        <CommerceBody page={page} />
       </Suspense>
     </PageFrame>
   );

@@ -71,7 +71,7 @@ export function BroadcastMessageDialog() {
       <DialogTrigger asChild>
         <Button className="gap-2">
           <Send className="w-4 h-4" />
-          Broadcast Message
+          Notify shops
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-[600px]">

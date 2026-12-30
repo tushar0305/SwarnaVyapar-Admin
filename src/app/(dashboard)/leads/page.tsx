@@ -22,6 +22,7 @@ import { PageHeader } from '../_components/page-header';
 import { PageFrame } from '../_components/page-frame';
 import { EmptyState } from '../_components/empty-state';
 import { LeadFilters } from './_components/lead-filters';
+import { PaginationBar } from '../_components/pagination-bar';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,7 +131,6 @@ export default async function LeadsPage({
   const [board, admin] = await Promise.all([getLeadBoard(filters), getCurrentAdmin()]);
   const salesOnly = isSalesOnly(admin.permissions);
   const { overview } = board;
-  const pageCount = Math.max(1, Math.ceil(board.total / board.pageSize));
   const filtered = Boolean(
     filters.q ||
       filters.joined ||
@@ -397,25 +397,13 @@ export default async function LeadsPage({
             </CardContent>
           </Card>
 
-          {pageCount > 1 ? (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm text-ink-600">
-                Page {board.page} of {pageCount}
-              </p>
-              <div className="flex gap-2">
-                {board.page > 1 ? (
-                  <Link href={queryHref(filters, board.page - 1)} className="rounded-md border px-3 py-2 text-sm hover:bg-ink-50">
-                    Previous
-                  </Link>
-                ) : null}
-                {board.page < pageCount ? (
-                  <Link href={queryHref(filters, board.page + 1)} className="rounded-md border px-3 py-2 text-sm hover:bg-ink-50">
-                    Next
-                  </Link>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
+          <PaginationBar
+            page={board.page}
+            pageSize={board.pageSize}
+            total={board.total}
+            noun="leads"
+            hrefForPage={(nextPage) => queryHref(filters, nextPage)}
+          />
         </>
       )}
     </PageFrame>

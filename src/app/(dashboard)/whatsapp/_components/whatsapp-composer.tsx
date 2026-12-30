@@ -4,13 +4,31 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { SendableTemplate } from '@/lib/whatsapp/cloud';
+import { maskPhone } from '@/lib/whatsapp/phone';
 import {
   listSendableWhatsAppTemplates,
   sendWhatsAppToShop,
 } from '@/services/whatsapp-outreach.service';
+
+type ComposerShop = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email?: string | null;
+  reachable: boolean;
+};
+
+function shopMatches(shop: ComposerShop, query: string) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return false;
+  return [shop.name, shop.phone, shop.email]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase().includes(needle));
+}
 
 type SendMode = 'session' | 'template' | 'auto';
 
@@ -45,18 +63,24 @@ export function WhatsAppComposer({
   defaultShopId,
   defaultMessage,
   compact,
-  defaultMode = 'session',
+  defaultMode = 'template',
   initialTemplates,
+  syncShopQuery = false,
+  lockShop = false,
 }: {
-  shops: Array<{ id: string; name: string; phone: string | null; reachable: boolean }>;
+  shops: ComposerShop[];
   defaultShopId?: string;
   defaultMessage?: string;
   compact?: boolean;
   defaultMode?: SendMode;
   initialTemplates?: SendableTemplate[];
+  syncShopQuery?: boolean;
+  lockShop?: boolean;
 }) {
   const router = useRouter();
-  const [shopId, setShopId] = useState(defaultShopId || shops.find((s) => s.reachable)?.id || '');
+  const [shopId, setShopId] = useState(defaultShopId || '');
+  const [shopQuery, setShopQuery] = useState('');
+  const [shopOpen, setShopOpen] = useState(false);
   const [message, setMessage] = useState(defaultMessage || '');
   const [mode, setMode] = useState<SendMode>(defaultMode);
   const [loading, setLoading] = useState(false);
@@ -69,6 +93,19 @@ export function WhatsAppComposer({
   const fetchedOnce = useRef(Boolean(initialTemplates && initialTemplates.length > 0));
 
   const selectedShop = shops.find((shop) => shop.id === shopId) || null;
+  const shopResults = shops.filter((shop) => shopMatches(shop, shopQuery)).slice(0, 8);
+
+  useEffect(() => {
+    setShopId(defaultShopId || '');
+  }, [defaultShopId]);
+
+  function selectShop(nextId: string) {
+    setShopId(nextId);
+    setShopQuery('');
+    setShopOpen(false);
+    if (!syncShopQuery) return;
+    router.replace(nextId ? `/whatsapp?shopId=${nextId}` : '/whatsapp');
+  }
   const selected = templates.find((row) => templateKey(row) === selectedKey) || null;
   const usesTemplate = mode === 'template' || mode === 'auto';
   const selectedIsMarketing = isMarketing(selected);
@@ -112,7 +149,7 @@ export function WhatsAppComposer({
       } else if (field.component === 'body' && field.index === 1 && selectedShop?.name) {
         next[field.key] = selectedShop.name;
       } else {
-        next[field.key] = field.example || '';
+        next[field.key] = selectedShop ? field.example || '' : '';
       }
     }
     // Keep OTP body + copy-code button in sync when both exist.
@@ -161,6 +198,10 @@ export function WhatsAppComposer({
   async function send() {
     if (!shopId) {
       toast.error('Choose a shop');
+      return;
+    }
+    if (selectedShop && !selectedShop.reachable) {
+      toast.error('This shop has no valid WhatsApp number');
       return;
     }
     if (mode === 'session' && !message.trim()) {
@@ -263,24 +304,68 @@ export function WhatsAppComposer({
         void send();
       }}
     >
-      {!defaultShopId ? (
+      {!lockShop ? (
         <div>
           <Label htmlFor="wa-shop">Shop</Label>
-          <select
-            id="wa-shop"
-            value={shopId}
-            onChange={(e) => setShopId(e.target.value)}
-            className="mt-1 flex h-9 w-full rounded-md border border-ink-300 bg-white px-3 text-sm"
-          >
-            <option value="">Select a shop</option>
-            {shops.map((shop) => (
-              <option key={shop.id} value={shop.id} disabled={!shop.reachable}>
-                {shop.name}
-                {shop.reachable ? '' : ' — no valid phone'}
-              </option>
-            ))}
-          </select>
+          <div className="relative mt-1">
+            {selectedShop ? (
+              <div className="flex items-center justify-between gap-2 rounded-md border border-ink-200 bg-ink-50 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-ink-900">{selectedShop.name}</p>
+                  <p className="text-xs text-ink-500">
+                    {selectedShop.reachable
+                      ? maskPhone(selectedShop.phone)
+                      : 'No valid WhatsApp number'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="text-xs font-medium text-gold-700 hover:underline"
+                  onClick={() => selectShop('')}
+                >
+                  Change
+                </button>
+              </div>
+            ) : (
+              <Input
+                id="wa-shop"
+                value={shopQuery}
+                onChange={(event) => {
+                  setShopQuery(event.target.value);
+                  setShopOpen(true);
+                }}
+                onFocus={() => setShopOpen(true)}
+                placeholder="Search shop name, phone, or email"
+                aria-label="Search shop"
+                autoComplete="off"
+              />
+            )}
+            {shopOpen && !selectedShop && shopResults.length > 0 ? (
+              <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-md border border-ink-200 bg-white py-1 shadow-sm">
+                {shopResults.map((shop) => (
+                  <li key={shop.id}>
+                    <button
+                      type="button"
+                      className="w-full px-3 py-2 text-left text-sm hover:bg-ink-50 disabled:text-ink-400"
+                      disabled={!shop.reachable}
+                      onClick={() => selectShop(shop.id)}
+                    >
+                      {shop.name}
+                      <span className="mt-0.5 block text-xs text-ink-500">
+                        {shop.reachable ? maskPhone(shop.phone) : 'No valid WhatsApp number'}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </div>
+      ) : selectedShop ? (
+        <p className="text-xs text-ink-500">
+          Sending to {selectedShop.name}
+          {selectedShop.phone ? ` · ${maskPhone(selectedShop.phone)}` : ''}
+        </p>
       ) : null}
       <div>
         <Label htmlFor="wa-mode">Send as</Label>
@@ -444,7 +529,10 @@ export function WhatsAppComposer({
           required={mode === 'session'}
         />
       </div>
-      <Button type="submit" disabled={loading || (usesTemplate && templatesLoading && !selected)}>
+      <Button
+        type="submit"
+        disabled={loading || !shopId || (usesTemplate && templatesLoading && !selected)}
+      >
         {loading ? 'Sending…' : mode === 'session' ? 'Send free text' : 'Send WhatsApp'}
       </Button>
     </form>

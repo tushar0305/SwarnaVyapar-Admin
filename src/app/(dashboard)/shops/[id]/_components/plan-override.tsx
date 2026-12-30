@@ -9,12 +9,15 @@ const PLANS = [
   { id: 'free', label: 'Starter' },
   { id: 'pro', label: 'Professional' },
   { id: 'business', label: 'Business' },
+  { id: 'enterprise', label: 'Enterprise' },
 ] as const;
 
 type PlanId = (typeof PLANS)[number]['id'];
 
 function toPlanId(value: string): PlanId {
-  if (value === 'pro' || value === 'business' || value === 'free') return value;
+  if (value === 'pro' || value === 'business' || value === 'enterprise' || value === 'free') {
+    return value;
+  }
   return 'free';
 }
 

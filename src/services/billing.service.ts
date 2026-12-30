@@ -9,7 +9,12 @@ import {
   assertAnyAdminPermission,
 } from './admin-auth.service';
 import { planMonthlyPrice } from '@/lib/plan-prices';
-import { amountFromPayload, classifyBillingEvent } from '@/lib/billing-events';
+import {
+  amountFromPayload,
+  classifyBillingEvent,
+  isFollowUpKind,
+} from '@/lib/billing-events';
+import { isEntitledSubscription } from '@/lib/subscription-entitlement';
 
 export type BillingEventRow = {
   id: string;
@@ -89,10 +94,10 @@ export async function getBillingStatistics() {
   const supabase = getServiceRoleClient();
 
   const [subsResult, eventsResult] = await Promise.all([
-    supabase.from('subscriptions').select('plan_id, status'),
+    supabase.from('subscriptions').select('shop_id, plan_id, status, current_period_end'),
     supabase
       .from('billing_events')
-      .select('event_type, payload, created_at')
+      .select('shop_id, event_type, payload, created_at')
       .order('created_at', { ascending: false })
       .limit(500),
   ]);
@@ -100,21 +105,35 @@ export async function getBillingStatistics() {
   const subscriptions = subsResult.data || [];
   const events = eventsResult.data || [];
 
-  const active = subscriptions.filter((s) => s.status === 'active');
-  const mrr = active.reduce((sum, s) => sum + planMonthlyPrice(s.plan_id), 0);
+  const entitled = subscriptions.filter((row) => isEntitledSubscription(row));
+  const entitledShopIds = new Set(entitled.map((row) => row.shop_id).filter(Boolean));
+  const mrr = entitled.reduce((sum, s) => sum + planMonthlyPrice(s.plan_id), 0);
 
   const classified = events.map((e) => ({
+    shopId: e.shop_id as string | null,
     kind: classifyBillingEvent(e.event_type),
     amount: amountFromPayload(e.payload as Record<string, unknown> | null),
   }));
+
+  const latestKindByShop = new Map<string, ReturnType<typeof classifyBillingEvent>>();
+  for (const event of classified) {
+    if (!event.shopId || latestKindByShop.has(event.shopId)) continue;
+    latestKindByShop.set(event.shopId, event.kind);
+  }
+  let followUpShops = 0;
+  for (const [shopId, kind] of latestKindByShop) {
+    if (isFollowUpKind(kind) && !entitledShopIds.has(shopId)) followUpShops += 1;
+  }
 
   const payments = classified.filter((e) => e.kind === 'payment');
   const refunds = events.filter((e) => /refund/i.test(e.event_type));
   const failed = classified.filter((e) => e.kind === 'failed');
   const abandoned = classified.filter((e) => e.kind === 'abandoned');
   const canceled = classified.filter((e) => e.kind === 'canceled');
+  const checkout = classified.filter((e) => e.kind === 'checkout');
 
   const capturedVolume = payments.reduce((sum, e) => sum + (e.amount ?? 0), 0);
+  const paymentsMissingAmount = payments.filter((e) => e.amount == null).length;
   const totalRefunds = refunds.reduce(
     (sum, e) => sum + (amountFromPayload(e.payload as Record<string, unknown> | null) ?? 0),
     0
@@ -126,16 +145,19 @@ export async function getBillingStatistics() {
     totalRevenue: capturedVolume,
     totalRefunds,
     netRevenue: capturedVolume - totalRefunds,
-    activeSubscriptions: active.length,
+    activeSubscriptions: entitled.length,
     mrr,
-    avgRevenuePerSubscription: active.length > 0 ? mrr / active.length : 0,
+    avgRevenuePerSubscription: entitled.length > 0 ? mrr / entitled.length : 0,
     failedPayments: failed.length,
     abandonedCheckouts: abandoned.length,
     canceledSignals: canceled.length,
-    followUpCount: failed.length + abandoned.length + canceled.length,
+    followUpCount: followUpShops,
+    followUpEvents: failed.length + abandoned.length + canceled.length,
+    checkoutStarted: checkout.length,
     lifecycleEventCount: classified.filter((e) => e.kind === 'lifecycle').length,
     eventCount: events.length,
     hasCapturedPayments: payments.length > 0,
+    paymentsMissingAmount,
   };
 }
 
@@ -156,7 +178,7 @@ function endOfDayIst(dateYmd: string): string {
 /** Local plan override. Does not call Razorpay. Inserts a row when the shop has none. */
 export async function setShopPlan(input: {
   shopId: string;
-  planId: 'free' | 'pro' | 'business';
+  planId: 'free' | 'pro' | 'business' | 'enterprise';
   status?: 'active' | 'past_due' | 'canceled' | 'trialing' | 'unpaid';
   applicableUntil?: string | null;
   reason: string;
@@ -213,6 +235,7 @@ export async function setShopPlan(input: {
   );
 
   revalidatePath('/subscriptions');
+  revalidatePath('/billing');
   revalidatePath('/overview');
   revalidatePath(`/shops/${input.shopId}`);
   return { id };

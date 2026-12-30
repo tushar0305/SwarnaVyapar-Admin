@@ -9,7 +9,14 @@ import { getShopMembers, getShopPulse, getShopTimeline } from '@/services/tenant
 import { getShopCommunicationHistory } from '@/services/communication.service';
 import { getGoogleReviewsUnlockState } from '@/services/google-reviews-admin.service';
 import { CreateTicketDialog } from '../../communications/_components/create-ticket';
+import {
+  ticketPriorityLabel,
+  ticketPriorityVariant,
+  ticketStatusLabel,
+  ticketStatusVariant,
+} from '@/lib/support-tickets';
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/lib/utils';
+import { planDisplayName } from '@/lib/plan-prices';
 import { ShopWhatsAppDialog } from '../../whatsapp/_components/shop-whatsapp-dialog';
 import { ShopActions } from './_components/shop-actions';
 import { PlanOverride } from './_components/plan-override';
@@ -61,6 +68,20 @@ export default async function ShopDetailPage({
               <>
                 <Button variant="outline" size="sm" asChild>
                   <Link href={`/shops/${id}/analytics`}>Activation</Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/limits?shopId=${id}`}>Limits</Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/subscriptions?q=${encodeURIComponent(shop.shop_name)}&status=all`}>
+                    Subscription
+                  </Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/billing?shopId=${id}`}>Billing</Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/whatsapp?shopId=${id}`}>WhatsApp page</Link>
                 </Button>
                 <ShopWhatsAppDialog
                   shopId={id}
@@ -182,7 +203,15 @@ export default async function ShopDetailPage({
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>Support tickets</CardTitle>
-            <CreateTicketDialog shopId={id} shopName={shop.shop_name} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/communications?shopId=${id}&status=all`}
+                className="text-sm font-medium text-gold-700 hover:underline"
+              >
+                Ticket queue
+              </Link>
+              <CreateTicketDialog shopId={id} shopName={shop.shop_name} />
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -193,12 +222,24 @@ export default async function ShopDetailPage({
               {inbox.tickets.map((ticket) => (
                 <li key={ticket.id} className="py-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium text-ink-900">{ticket.subject}</p>
-                    <Badge variant="secondary">{ticket.status}</Badge>
-                    <Badge variant="outline">{ticket.priority}</Badge>
+                    <Link
+                      href={`/communications?shopId=${id}&status=all#ticket-${ticket.id}`}
+                      className="text-sm font-medium text-ink-900 hover:text-gold-700"
+                    >
+                      {ticket.subject}
+                    </Link>
+                    <Badge variant={ticketStatusVariant(ticket.status)}>
+                      {ticketStatusLabel(ticket.status)}
+                    </Badge>
+                    <Badge variant={ticketPriorityVariant(ticket.priority)}>
+                      {ticketPriorityLabel(ticket.priority)}
+                    </Badge>
                   </div>
                   {ticket.description ? (
                     <p className="mt-1 line-clamp-2 text-xs text-ink-500">{ticket.description}</p>
+                  ) : null}
+                  {ticket.created_at ? (
+                    <p className="mt-1 text-xs text-ink-500">{formatDateTime(ticket.created_at)}</p>
                   ) : null}
                 </li>
               ))}
@@ -290,7 +331,7 @@ export default async function ShopDetailPage({
           </CardHeader>
           <CardContent>
             <p className="tnum text-xl font-semibold">
-              {shop.subscriptions?.[0]?.plan_id || 'None'}{' '}
+              {planDisplayName(shop.subscriptions?.[0]?.plan_id)}{' '}
               <span className="text-base font-normal text-ink-500">
                 {shop.subscriptions?.[0]?.status || ''}
               </span>

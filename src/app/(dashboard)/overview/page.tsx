@@ -1,8 +1,17 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { getCommandCenter, type TenantPulse } from '@/services/command-center.service';
+import { getOpenTicketsForDashboard, type SupportTicketRow } from '@/services/communication.service';
 import { listMarketingInquiries } from '@/services/marketing-inquiries.service';
-import { formatCurrency, formatNumber, getRelativeTime } from '@/lib/utils';
+import { formatCurrency, formatDateTime, formatNumber, getRelativeTime } from '@/lib/utils';
+import {
+  shopFromTicket,
+  ticketPriorityLabel,
+  ticketPriorityVariant,
+  ticketStatusLabel,
+  ticketStatusVariant,
+} from '@/lib/support-tickets';
+import { Badge } from '@/components/ui/badge';
 import { UpdatedAt } from '../_components/updated-at';
 import { Metric } from '../_components/metric';
 import { PageHeader } from '../_components/page-header';
@@ -76,10 +85,18 @@ function StatTile({
 }
 
 async function OverviewBody() {
-  const [data, inquiries] = await Promise.all([
+  const [data, inquiries, dashboardTickets] = await Promise.all([
     getCommandCenter(),
     listMarketingInquiries({ page: '1' }),
+    getOpenTicketsForDashboard()
+      .then((rows) => ({ ok: true as const, rows }))
+      .catch(() => ({ ok: false as const, rows: [] as SupportTicketRow[] })),
   ]);
+
+  const openTickets = dashboardTickets.rows;
+  const workingTicketCount = dashboardTickets.ok ? openTickets.length : data.ops.openTickets;
+  const urgentTicketCount = openTickets.filter((ticket) => ticket.priority === 'urgent').length;
+  const firstOpenTicket = openTickets[0];
 
   const sellingWithoutPlan = data.tenants
     .filter((shop) => shop.gmv30d > 0 && shop.subscriptionStatus !== 'active')
@@ -190,12 +207,105 @@ async function OverviewBody() {
         />
         <Metric
           label="Open support"
-          value={formatNumber(data.ops.openTickets)}
-          scope={data.tickets[0]?.title || 'No open tickets'}
+          value={formatNumber(workingTicketCount)}
+          scope={
+            firstOpenTicket
+              ? `${shopFromTicket(firstOpenTicket.shop).name} · ${firstOpenTicket.subject}`
+              : data.tickets[0]?.title || 'No open tickets'
+          }
           href="/communications"
-          tone={data.ops.openTickets > 0 ? 'attention' : 'default'}
+          tone={workingTicketCount > 0 ? 'attention' : 'default'}
         />
       </section>
+
+      <SectionPanel
+        title="Open tickets"
+        description={
+          workingTicketCount === 0
+            ? 'No shops are waiting on support right now.'
+            : `${formatNumber(workingTicketCount)} waiting${
+                urgentTicketCount > 0 ? ` · ${formatNumber(urgentTicketCount)} urgent` : ''
+              }`
+        }
+        action={
+          <Link href="/communications" className="text-xs font-medium text-gold-700 hover:underline">
+            Ticket queue
+          </Link>
+        }
+        bodyClassName="p-0"
+        tone={workingTicketCount > 0 ? 'attention' : 'default'}
+      >
+        {openTickets.length === 0 ? (
+          <EmptyState
+            title="No open tickets"
+            description="When a shop reports an issue, it will show here on login."
+          />
+        ) : (
+          <ul className="divide-y divide-ink-50">
+            {openTickets.slice(0, 8).map((ticket) => {
+              const shop = shopFromTicket(ticket.shop);
+              const shopId = shop.id || ticket.shop_id;
+              return (
+                <li key={ticket.id} className="px-4 py-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/communications#ticket-${ticket.id}`}
+                          className="font-medium text-ink-900 hover:text-gold-700"
+                        >
+                          {ticket.subject}
+                        </Link>
+                        <Badge variant={ticketPriorityVariant(ticket.priority)}>
+                          {ticketPriorityLabel(ticket.priority)}
+                        </Badge>
+                        <Badge variant={ticketStatusVariant(ticket.status)}>
+                          {ticketStatusLabel(ticket.status)}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-sm text-ink-600">
+                        {shopId ? (
+                          <Link
+                            href={`/shops/${shopId}`}
+                            className="font-medium text-ink-800 hover:text-gold-700"
+                          >
+                            {shop.name}
+                          </Link>
+                        ) : (
+                          shop.name
+                        )}
+                        {' · '}
+                        {getRelativeTime(ticket.created_at)}
+                        {' · '}
+                        {formatDateTime(ticket.created_at)}
+                      </p>
+                      {ticket.description ? (
+                        <p className="mt-1 line-clamp-2 text-xs text-ink-500">{ticket.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      {shopId ? (
+                        <Link
+                          href={`/whatsapp?shopId=${shopId}`}
+                          className="inline-flex h-8 items-center rounded-md border border-ink-200 px-2.5 text-xs font-medium text-ink-700 hover:border-gold-400"
+                        >
+                          WhatsApp
+                        </Link>
+                      ) : null}
+                      <Link
+                        href={`/communications#ticket-${ticket.id}`}
+                        className="inline-flex h-8 items-center rounded-md border border-ink-200 px-2.5 text-xs font-medium text-ink-700 hover:border-gold-400"
+                      >
+                        Open ticket
+                      </Link>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SectionPanel>
 
       <section className="grid w-full grid-cols-2 gap-3 xl:grid-cols-4">
         <StatTile

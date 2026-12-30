@@ -11,15 +11,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { Trash2 } from 'lucide-react';
 import { deleteLimitOverride } from '@/services/limit-management.service';
 
-interface LimitActionsProps {
+export function LimitActions({
+  overrideId,
+  shopId,
+  shopName,
+  limitLabel,
+}: {
   overrideId: string;
+  shopId: string;
   shopName: string;
-}
-
-export function LimitActions({ overrideId, shopName }: LimitActionsProps) {
+  limitLabel: string;
+}) {
   const router = useRouter();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -30,7 +34,7 @@ export function LimitActions({ overrideId, shopName }: LimitActionsProps) {
     setLoading(false);
 
     if (result.success) {
-      toast.success('Limit override removed');
+      toast.success(`${limitLabel} is back on the plan default`);
       setShowDeleteDialog(false);
       router.refresh();
     } else {
@@ -39,24 +43,26 @@ export function LimitActions({ overrideId, shopName }: LimitActionsProps) {
   };
 
   return (
-    <>
+    <div className="flex items-center justify-end gap-2">
+      <Button size="sm" variant="outline" asChild>
+        <a href={`/limits?shopId=${shopId}`}>Edit shop</a>
+      </Button>
       <Button
         size="sm"
         variant="outline"
         onClick={() => setShowDeleteDialog(true)}
         className="text-red-600 hover:text-red-700"
       >
-        <Trash2 className="h-4 w-4 mr-1" />
-        Remove
+        Reset
       </Button>
 
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove Limit Override</DialogTitle>
+            <DialogTitle>Reset this limit</DialogTitle>
             <DialogDescription>
-              Are you sure you want to remove this limit override for {shopName}?
-              The shop will revert to its subscription plan limits.
+              Remove the {limitLabel} override for {shopName}. The shop will use
+              its current plan value again.
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2 pt-4">
@@ -67,16 +73,12 @@ export function LimitActions({ overrideId, shopName }: LimitActionsProps) {
             >
               Cancel
             </Button>
-            <Button
-              onClick={handleDelete}
-              disabled={loading}
-              className="bg-red-600 hover:bg-red-700"
-            >
-              {loading ? 'Removing...' : 'Remove Override'}
+            <Button onClick={handleDelete} disabled={loading}>
+              {loading ? 'Resetting…' : 'Reset to plan'}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

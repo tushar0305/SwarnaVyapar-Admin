@@ -205,13 +205,15 @@ export async function listSendableWhatsAppTemplates(): Promise<{
   return { templates, error: null };
 }
 
-export async function getRecentWhatsAppSends(limit = 30) {
+export async function getRecentWhatsAppSends(limit = 10, shopId?: string) {
   await requireSuperAdmin();
-  const { data, error } = await getServiceRoleClient()
+  let query = getServiceRoleClient()
     .from('admin_whatsapp_messages')
     .select('id, shop_id, to_phone, body, template_name, channel, status, error, meta_message_id, created_at, shop:shops(shop_name)')
     .order('created_at', { ascending: false })
     .limit(limit);
+  if (shopId) query = query.eq('shop_id', shopId);
+  const { data, error } = await query;
   if (error) throw error;
   return (data || []).map((row) => {
     const shop = Array.isArray(row.shop) ? row.shop[0] : row.shop;

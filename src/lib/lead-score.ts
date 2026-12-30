@@ -54,6 +54,7 @@ export const PLAN_LABEL: Record<string, string> = {
   free: 'Starter',
   pro: 'Professional',
   business: 'Business',
+  enterprise: 'Enterprise',
 };
 
 export const JOIN_LABEL = {

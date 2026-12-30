@@ -6,7 +6,19 @@ export const PLAN_PRICE_MONTHLY: Record<string, number> = {
   enterprise: 0,
 };
 
+export const PLAN_DISPLAY_NAME: Record<string, string> = {
+  free: 'Starter',
+  pro: 'Professional',
+  business: 'Business',
+  enterprise: 'Enterprise',
+};
+
 export function planMonthlyPrice(planId: string | null | undefined): number {
   if (!planId) return 0;
   return PLAN_PRICE_MONTHLY[planId] ?? 0;
+}
+
+export function planDisplayName(planId: string | null | undefined): string {
+  if (!planId) return 'No plan';
+  return PLAN_DISPLAY_NAME[planId] || planId;
 }

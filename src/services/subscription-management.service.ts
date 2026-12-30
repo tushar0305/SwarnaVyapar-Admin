@@ -9,6 +9,7 @@ import {
   assertAnyAdminPermission,
 } from './admin-auth.service';
 import { planMonthlyPrice } from '@/lib/plan-prices';
+import { daysUntil, isEntitledSubscription } from '@/lib/subscription-entitlement';
 
 interface SubscriptionFilters {
   shopId?: string;
@@ -125,6 +126,8 @@ export async function updateSubscription(
   );
 
   revalidatePath('/subscriptions');
+  revalidatePath('/billing');
+  revalidatePath('/overview');
   if (data?.shop_id) revalidatePath(`/shops/${data.shop_id}`);
 
   return data;
@@ -153,33 +156,46 @@ export async function getSubscriptionStatistics() {
   await requireAdminPermission('view_analytics');
   const supabase = getServiceRoleClient();
 
-  const { data: subscriptions } = await supabase
-    .from('subscriptions')
-    .select('id, status, plan_id');
+  const [{ data: subscriptions }, { count: shopCount }] = await Promise.all([
+    supabase
+      .from('subscriptions')
+      .select('id, shop_id, status, plan_id, current_period_end'),
+    supabase.from('shops').select('id', { count: 'exact', head: true }),
+  ]);
 
   const rows = subscriptions || [];
-  const total = rows.length;
-  const active = rows.filter((s) => s.status === 'active').length;
-  const canceled = rows.filter((s) => s.status === 'canceled').length;
-  const pastDue = rows.filter(
-    (s) => s.status === 'past_due' || s.status === 'unpaid'
-  ).length;
-  const trialing = rows.filter((s) => s.status === 'trialing').length;
+  const entitled = rows.filter((row) => isEntitledSubscription(row));
+  const shopIds = new Set(rows.map((row) => row.shop_id).filter(Boolean));
+  const entitledShopIds = new Set(entitled.map((row) => row.shop_id).filter(Boolean));
+  const canceledShopIds = new Set(
+    rows.filter((row) => row.status === 'canceled').map((row) => row.shop_id).filter(Boolean)
+  );
+  for (const shopId of entitledShopIds) canceledShopIds.delete(shopId);
 
   const byPlanType: Record<string, number> = {};
   let mrr = 0;
-  for (const sub of rows) {
+  for (const sub of entitled) {
     const plan = sub.plan_id || 'unknown';
     byPlanType[plan] = (byPlanType[plan] || 0) + 1;
-    if (sub.status === 'active') mrr += planMonthlyPrice(sub.plan_id);
+    mrr += planMonthlyPrice(sub.plan_id);
   }
 
+  const endingSoon = entitled.filter((row) => {
+    const days = daysUntil(row.current_period_end);
+    return days != null && days >= 0 && days <= 30;
+  }).length;
+
   return {
-    total,
-    active,
-    cancelled: canceled, // page still uses cancelled key
-    expired: pastDue,
-    trialing,
+    total: rows.length,
+    shopsWithRows: shopIds.size,
+    shopsWithoutRows: Math.max((shopCount || 0) - shopIds.size, 0),
+    active: entitled.length,
+    entitledShops: entitledShopIds.size,
+    cancelled: rows.filter((s) => s.status === 'canceled').length,
+    canceledShops: canceledShopIds.size,
+    expired: rows.filter((s) => s.status === 'past_due' || s.status === 'unpaid').length,
+    trialing: rows.filter((s) => s.status === 'trialing').length,
+    endingSoon,
     mrr,
     byPlanType,
   };

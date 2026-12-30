@@ -19,6 +19,7 @@ import { Metric } from '../../_components/metric';
 import { PageFrame } from '../../_components/page-frame';
 import { PageHeader } from '../../_components/page-header';
 import { InquiryFilters } from './_components/inquiry-filters';
+import { PaginationBar } from '../../_components/pagination-bar';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,7 +75,6 @@ export default async function MarketingInquiriesPage({
   };
 
   const board = await listMarketingInquiries(filters);
-  const pageCount = Math.max(1, Math.ceil(board.total / board.pageSize));
   const filtered = Boolean(
     filters.q || filters.status || filters.interest || filters.assigned || filters.due
   );
@@ -278,31 +278,13 @@ export default async function MarketingInquiriesPage({
                 </table>
               </div>
 
-              {pageCount > 1 ? (
-                <div className="flex items-center justify-between gap-3 text-sm text-ink-600">
-                  <p>
-                    Page {board.page} of {pageCount}
-                  </p>
-                  <div className="flex gap-2">
-                    {board.page > 1 ? (
-                      <Link
-                        href={queryHref(filters, board.page - 1)}
-                        className="rounded-md border border-ink-300 px-3 py-1.5 hover:bg-ink-50"
-                      >
-                        Previous
-                      </Link>
-                    ) : null}
-                    {board.page < pageCount ? (
-                      <Link
-                        href={queryHref(filters, board.page + 1)}
-                        className="rounded-md border border-ink-300 px-3 py-1.5 hover:bg-ink-50"
-                      >
-                        Next
-                      </Link>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
+              <PaginationBar
+                page={board.page}
+                pageSize={board.pageSize}
+                total={board.total}
+                noun="inquiries"
+                hrefForPage={(nextPage) => queryHref(filters, nextPage)}
+              />
             </>
           )}
         </CardContent>
