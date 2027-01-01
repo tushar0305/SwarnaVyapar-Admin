@@ -20,6 +20,16 @@ import {
   paginationHref,
   slicePage,
 } from '@/lib/pagination';
+import { SortHeader } from '../_components/sort-header';
+import { parseDir, parseSortKey, sortHref, sortRows } from '@/lib/table-sort';
+
+const JOB_SORT_KEYS = ['job', 'status', 'rows', 'last_run'] as const;
+const JOB_SORT_DIR: Record<(typeof JOB_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  job: 'asc',
+  status: 'asc',
+  rows: 'desc',
+  last_run: 'desc',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +55,15 @@ async function safe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
   }
 }
 
-async function HealthBody({ page }: { page: number }) {
+async function HealthBody({
+  page,
+  sort,
+  dir,
+}: {
+  page: number;
+  sort: (typeof JOB_SORT_KEYS)[number];
+  dir: 'asc' | 'desc';
+}) {
   const [dbHealth, services, snapshots, errorMetrics, jobRuns] = await Promise.all([
     safe(() => getDatabaseHealth(), {
       status: 'down' as const,
@@ -67,9 +85,19 @@ async function HealthBody({ page }: { page: number }) {
   for (const run of jobRuns) {
     if (!latestByJob.has(run.job_name)) latestByJob.set(run.job_name, run);
   }
-  const jobs = [...latestByJob.values()].sort((a, b) => a.job_name.localeCompare(b.job_name));
+  const jobs = sortRows(
+    [...latestByJob.values()],
+    (job) => {
+      if (sort === 'status') return job.status;
+      if (sort === 'rows') return job.affected ?? 0;
+      if (sort === 'last_run') return job.started_at;
+      return job.job_name;
+    },
+    dir
+  );
   const jobPage = clampPage(page, jobs.length, TABLE_PAGE_SIZE);
   const pageJobs = slicePage(jobs, jobPage, TABLE_PAGE_SIZE);
+  const query = { sort, dir };
   const failures = jobRuns.filter((run) => run.status !== 'success').slice(0, 10);
 
   return (
@@ -144,10 +172,36 @@ async function HealthBody({ page }: { page: number }) {
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="text-left text-xs uppercase tracking-wide text-ink-500">
                   <tr>
-                    <th className="py-2 font-medium">Job</th>
-                    <th className="py-2 font-medium">Last status</th>
-                    <th className="py-2 text-right font-medium">Rows</th>
-                    <th className="py-2 text-right font-medium">Last run</th>
+                    <SortHeader
+                      label="Job"
+                      href={sortHref('/health', query, 'job', sort, dir, JOB_SORT_DIR.job)}
+                      active={sort === 'job'}
+                      dir={dir}
+                      className="py-2"
+                    />
+                    <SortHeader
+                      label="Last status"
+                      href={sortHref('/health', query, 'status', sort, dir, JOB_SORT_DIR.status)}
+                      active={sort === 'status'}
+                      dir={dir}
+                      className="py-2"
+                    />
+                    <SortHeader
+                      label="Rows"
+                      href={sortHref('/health', query, 'rows', sort, dir, JOB_SORT_DIR.rows)}
+                      active={sort === 'rows'}
+                      dir={dir}
+                      align="right"
+                      className="py-2"
+                    />
+                    <SortHeader
+                      label="Last run"
+                      href={sortHref('/health', query, 'last_run', sort, dir, JOB_SORT_DIR.last_run)}
+                      active={sort === 'last_run'}
+                      dir={dir}
+                      align="right"
+                      className="py-2"
+                    />
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -182,7 +236,7 @@ async function HealthBody({ page }: { page: number }) {
                 pageSize={TABLE_PAGE_SIZE}
                 total={jobs.length}
                 noun="jobs"
-                hrefForPage={(nextPage) => paginationHref('/health', {}, nextPage)}
+                hrefForPage={(nextPage) => paginationHref('/health', query, nextPage)}
               />
             </div>
           ) : null}
@@ -294,10 +348,12 @@ async function HealthBody({ page }: { page: number }) {
 export default async function HealthPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; sort?: string; dir?: string }>;
 }) {
   const params = await searchParams;
   const page = parsePage(params.page);
+  const sort = parseSortKey(params.sort, JOB_SORT_KEYS, 'job');
+  const dir = parseDir(params.dir, JOB_SORT_DIR[sort]);
 
   return (
     <div className="space-y-6">
@@ -307,7 +363,7 @@ export default async function HealthPage({
         subtitle="Live database, services, cron jobs, and recent failures."
       />
       <Suspense fallback={<PageSkeleton hideHeader metrics={3} panels={2} />}>
-        <HealthBody page={page} />
+        <HealthBody page={page} sort={sort} dir={dir} />
       </Suspense>
     </div>
   );

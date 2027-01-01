@@ -43,6 +43,8 @@ export type InquiryListFilters = {
   assigned?: string;
   due?: string;
   page?: string;
+  sort?: string;
+  dir?: string;
 };
 
 export type InquiryOverview = {
@@ -128,8 +130,21 @@ export async function listMarketingInquiries(filters: InquiryListFilters = {}): 
     .select(
       'id, session_id, name, shop_name, phone, city, state, pin_code, shop_type, branches, current_tool, interest, consent, page_path, status, notes, assigned_to, follow_up_on, created_at, updated_at',
       { count: 'exact' }
-    )
-    .order('created_at', { ascending: false });
+    );
+
+  const inquirySort: Record<string, string> = {
+    contact: 'name',
+    shop: 'shop_name',
+    phone: 'phone',
+    place: 'city',
+    interest: 'interest',
+    status: 'status',
+    assignee: 'assigned_to',
+    submitted: 'created_at',
+  };
+  const sortColumn = inquirySort[filters.sort || ''] || 'created_at';
+  const ascending = (filters.dir || (sortColumn === 'created_at' ? 'desc' : 'asc')) === 'asc';
+  query = query.order(sortColumn, { ascending, nullsFirst: false });
 
   const q = filters.q?.trim();
   if (q) {

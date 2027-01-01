@@ -13,7 +13,9 @@ import { LimitActions } from './_components/limit-actions';
 import { ShopLimitEditor } from './_components/shop-limit-editor';
 import { PageHeader } from '../_components/page-header';
 import { PaginationBar } from '../_components/pagination-bar';
+import { SortHeader } from '../_components/sort-header';
 import { loadClampedPage, parsePage, paginationHref } from '@/lib/pagination';
+import { parseDir, parseSortKey, sortHref, sortRows } from '@/lib/table-sort';
 import {
   PLAN_LIMIT_KEYS,
   PLAN_LIMIT_LABELS,
@@ -21,12 +23,32 @@ import {
   isPlanLimitKey,
 } from '@/lib/plan-catalog';
 
+const OVERRIDE_SORT_KEYS = ['shop', 'limit', 'value', 'status', 'expires', 'reason'] as const;
+const OVERRIDE_SORT_DIR: Record<(typeof OVERRIDE_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  shop: 'asc',
+  limit: 'asc',
+  value: 'desc',
+  status: 'desc',
+  expires: 'asc',
+  reason: 'asc',
+};
+
 interface LimitsPageProps {
   searchParams: Promise<{
     shopId?: string;
     active?: string;
     page?: string;
+    sort?: string;
+    dir?: string;
+    planSort?: string;
+    planDir?: string;
   }>;
+}
+
+function limitSortValue(value: number | null | undefined) {
+  if (value == null) return null;
+  if (value < 0) return Number.POSITIVE_INFINITY;
+  return value;
 }
 
 type LimitsFilters = Awaited<LimitsPageProps['searchParams']>;
@@ -73,32 +95,67 @@ async function LimitStats() {
   );
 }
 
-async function LivePlanLimits() {
+async function LivePlanLimits({
+  planSort,
+  planDir,
+  query,
+}: {
+  planSort?: string;
+  planDir?: string;
+  query: Record<string, string | undefined>;
+}) {
   const plans = await getLivePlans().catch(() => []);
   if (plans.length === 0) {
     return <p className="text-sm text-ink-500">Could not load live plan limits.</p>;
   }
+
+  const sortKeys = ['limit', ...plans.map((plan) => plan.id)];
+  const sort = parseSortKey(planSort, sortKeys, 'limit');
+  const dir = parseDir(planDir, sort === 'limit' ? 'asc' : 'desc');
+  const keys = planSort
+    ? sortRows(
+        [...PLAN_LIMIT_KEYS],
+        (key) => {
+          if (sort === 'limit') return PLAN_LIMIT_LABELS[key];
+          const plan = plans.find((row) => row.id === sort);
+          return plan ? limitSortValue(plan.limits[key]) : PLAN_LIMIT_LABELS[key];
+        },
+        dir
+      )
+    : [...PLAN_LIMIT_KEYS];
 
   return (
     <div className="overflow-x-auto">
       <table className="w-full">
         <thead>
           <tr className="border-b">
-            <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-              Limit
-            </th>
+            <SortHeader
+              label="Limit"
+              href={sortHref('/limits', query, 'limit', planSort, dir, 'asc', {
+                sort: 'planSort',
+                dir: 'planDir',
+                page: 'page',
+              })}
+              active={Boolean(planSort) && sort === 'limit'}
+              dir={dir}
+            />
             {plans.map((plan) => (
-              <th
+              <SortHeader
                 key={plan.id}
-                className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500"
-              >
-                {plan.name}
-              </th>
+                label={plan.name}
+                href={sortHref('/limits', query, plan.id, planSort, dir, 'desc', {
+                  sort: 'planSort',
+                  dir: 'planDir',
+                  page: 'page',
+                })}
+                active={Boolean(planSort) && sort === plan.id}
+                dir={dir}
+              />
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-ink-50">
-          {PLAN_LIMIT_KEYS.map((key) => (
+          {keys.map((key) => (
             <tr key={key}>
               <td className="px-3 py-2 text-sm text-ink-900">{PLAN_LIMIT_LABELS[key]}</td>
               {plans.map((plan) => (
@@ -127,6 +184,9 @@ async function ShopEditor({ shopId }: { shopId?: string }) {
 
 async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
   const requestedPage = parsePage(searchParams.page);
+  const requestedSort = searchParams.sort;
+  const sort = parseSortKey(requestedSort, OVERRIDE_SORT_KEYS, 'shop');
+  const dir = parseDir(searchParams.dir, requestedSort ? OVERRIDE_SORT_DIR[sort] : 'desc');
   const limit = 50;
   const loaded = await loadClampedPage(requestedPage, limit, async (offset, pageSize) => {
     const result = await getAllLimitOverrides({
@@ -139,12 +199,22 @@ async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
             : undefined,
       limit: pageSize,
       offset,
+      sort: requestedSort ? sort : undefined,
+      dir: requestedSort ? dir : 'desc',
     });
     return { rows: result.data ?? [], total: result.count ?? 0 };
   });
   const overrides = loaded.rows;
   const count = loaded.total;
   const page = loaded.page;
+  const query = {
+    shopId: searchParams.shopId,
+    active: searchParams.active,
+    sort: requestedSort ? sort : undefined,
+    dir: requestedSort ? dir : undefined,
+    planSort: searchParams.planSort,
+    planDir: searchParams.planDir,
+  };
   const isActive = (expiresAt: string | null) => {
     if (!expiresAt) return true;
     return new Date(expiresAt) > new Date();
@@ -166,24 +236,42 @@ async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
         <table className="w-full">
           <thead>
             <tr className="border-b">
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Shop
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Limit
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Value
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Status
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Expires
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Reason
-              </th>
+              <SortHeader
+                label="Shop"
+                href={sortHref('/limits', query, 'shop', requestedSort, dir, OVERRIDE_SORT_DIR.shop)}
+                active={Boolean(requestedSort) && sort === 'shop'}
+                dir={dir}
+              />
+              <SortHeader
+                label="Limit"
+                href={sortHref('/limits', query, 'limit', requestedSort, dir, OVERRIDE_SORT_DIR.limit)}
+                active={Boolean(requestedSort) && sort === 'limit'}
+                dir={dir}
+              />
+              <SortHeader
+                label="Value"
+                href={sortHref('/limits', query, 'value', requestedSort, dir, OVERRIDE_SORT_DIR.value)}
+                active={Boolean(requestedSort) && sort === 'value'}
+                dir={dir}
+              />
+              <SortHeader
+                label="Status"
+                href={sortHref('/limits', query, 'status', requestedSort, dir, OVERRIDE_SORT_DIR.status)}
+                active={Boolean(requestedSort) && sort === 'status'}
+                dir={dir}
+              />
+              <SortHeader
+                label="Expires"
+                href={sortHref('/limits', query, 'expires', requestedSort, dir, OVERRIDE_SORT_DIR.expires)}
+                active={Boolean(requestedSort) && sort === 'expires'}
+                dir={dir}
+              />
+              <SortHeader
+                label="Reason"
+                href={sortHref('/limits', query, 'reason', requestedSort, dir, OVERRIDE_SORT_DIR.reason)}
+                active={Boolean(requestedSort) && sort === 'reason'}
+                dir={dir}
+              />
               <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                 Actions
               </th>
@@ -242,7 +330,7 @@ async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
         hrefForPage={(nextPage) =>
           paginationHref(
             '/limits',
-            { shopId: searchParams.shopId, active: searchParams.active },
+            query,
             nextPage
           )
         }
@@ -254,6 +342,15 @@ async function LimitsTable({ searchParams }: { searchParams: LimitsFilters }) {
 export default async function LimitsPage({ searchParams }: LimitsPageProps) {
   const params = await searchParams;
   const shopId = params.shopId?.trim() || undefined;
+  const planQuery = {
+    shopId,
+    active: params.active,
+    page: params.page,
+    sort: params.sort,
+    dir: params.dir,
+    planSort: params.planSort,
+    planDir: params.planDir,
+  };
 
   return (
     <div className="space-y-6">
@@ -268,7 +365,7 @@ export default async function LimitsPage({ searchParams }: LimitsPageProps) {
           <CardTitle>Live plan limits</CardTitle>
         </CardHeader>
         <CardContent>
-          <LivePlanLimits />
+          <LivePlanLimits planSort={params.planSort} planDir={params.planDir} query={planQuery} />
         </CardContent>
       </Card>
 
@@ -290,6 +387,10 @@ export default async function LimitsPage({ searchParams }: LimitsPageProps) {
           <CardTitle>Current shop overrides</CardTitle>
           <form method="get" action="/limits" className="flex items-center gap-2">
             {shopId ? <input type="hidden" name="shopId" value={shopId} /> : null}
+            {params.sort ? <input type="hidden" name="sort" value={params.sort} /> : null}
+            {params.dir ? <input type="hidden" name="dir" value={params.dir} /> : null}
+            {params.planSort ? <input type="hidden" name="planSort" value={params.planSort} /> : null}
+            {params.planDir ? <input type="hidden" name="planDir" value={params.planDir} /> : null}
             <select
               name="active"
               defaultValue={params.active || ''}

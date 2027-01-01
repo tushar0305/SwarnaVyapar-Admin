@@ -30,11 +30,36 @@ import { PaginationBar } from '../../_components/pagination-bar';
 import {
   TABLE_PAGE_SIZE,
   clampPage,
-  loadClampedPage,
   parsePage,
   paginationHref,
   slicePage,
 } from '@/lib/pagination';
+import { parseDir, parseSortKey, sortHref, sortRows } from '@/lib/table-sort';
+
+const AREA_SORT_KEYS = [
+  'area',
+  'shops',
+  'digital_gap',
+  'high_score',
+  'avg_score',
+  'opportunity',
+] as const;
+const AREA_SORT_DIR: Record<(typeof AREA_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  area: 'asc',
+  shops: 'desc',
+  digital_gap: 'desc',
+  high_score: 'desc',
+  avg_score: 'desc',
+  opportunity: 'desc',
+};
+const RUN_SORT_KEYS = ['when', 'where', 'credits', 'saved', 'efficiency'] as const;
+const RUN_SORT_DIR: Record<(typeof RUN_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  when: 'desc',
+  where: 'asc',
+  credits: 'desc',
+  saved: 'desc',
+  efficiency: 'desc',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +87,11 @@ function discoverHref(
       digitalGap: filters.digitalGap,
       due: filters.due,
       sort: filters.sort,
+      dir: filters.dir,
+      areaSort: filters.areaSort,
+      areaDir: filters.areaDir,
+      runSort: filters.runSort,
+      runDir: filters.runDir,
       areaPage: extras.areaPage && extras.areaPage > 1 ? String(extras.areaPage) : undefined,
       runPage: extras.runPage && extras.runPage > 1 ? String(extras.runPage) : undefined,
     },
@@ -84,19 +114,29 @@ export default async function LeadDiscoverPage({
     digitalGap: readParam(params.digitalGap),
     due: readParam(params.due),
     sort: readParam(params.sort),
+    dir: readParam(params.dir),
     page: readParam(params.page),
+    areaPage: readParam(params.areaPage),
+    runPage: readParam(params.runPage),
+    areaSort: readParam(params.areaSort),
+    areaDir: readParam(params.areaDir),
+    runSort: readParam(params.runSort),
+    runDir: readParam(params.runDir),
   };
 
-  const requestedRunPage = parsePage(params.runPage);
-  const [usage, board, latestRuns, runBoard, areas, mapPoints, aiConfig, cities, funnel, savedSearches] =
+  const requestedAreaSort = filters.areaSort;
+  const areaSort = parseSortKey(requestedAreaSort, AREA_SORT_KEYS, 'opportunity');
+  const areaDir = parseDir(filters.areaDir, requestedAreaSort ? AREA_SORT_DIR[areaSort] : 'desc');
+  const requestedRunSort = filters.runSort;
+  const runSort = parseSortKey(requestedRunSort, RUN_SORT_KEYS, 'when');
+  const runDir = parseDir(filters.runDir, requestedRunSort ? RUN_SORT_DIR[runSort] : 'desc');
+
+  const [usage, board, latestRuns, allRuns, areas, mapPoints, aiConfig, cities, funnel, savedSearches] =
     await Promise.all([
       getSerpApiUsage(),
       listDiscoveredLeads(filters),
       listDiscoveryRuns(1, 0),
-      loadClampedPage(requestedRunPage, RUN_PAGE_SIZE, async (offset, limit) => {
-        const result = await listDiscoveryRuns(limit, offset);
-        return { rows: result.rows, total: result.total };
-      }),
+      listDiscoveryRuns(500, 0),
       getDiscoveryAreaAnalytics(),
       listMarketMapPoints(),
       getAiSalesConfig(),
@@ -106,10 +146,58 @@ export default async function LeadDiscoverPage({
     ]);
 
   const usageTone = usage.used >= SERPAPI_FREE_WARN_AT ? 'attention' : 'default';
-  const areaPage = clampPage(parsePage(params.areaPage), areas.length, TABLE_PAGE_SIZE);
-  const areaRows = slicePage(areas, areaPage, TABLE_PAGE_SIZE);
-  const runs = runBoard.rows;
+  const sortedAreas = requestedAreaSort
+    ? sortRows(
+        areas,
+        (row) => {
+          if (areaSort === 'area') return `${row.city} ${row.neighbourhood || ''}`;
+          if (areaSort === 'shops') return row.total;
+          if (areaSort === 'digital_gap') return row.digitalGap;
+          if (areaSort === 'high_score') return row.highScore;
+          if (areaSort === 'avg_score') return row.avgScore;
+          return row.opportunity;
+        },
+        areaDir
+      )
+    : areas;
+  const areaPage = clampPage(parsePage(params.areaPage), sortedAreas.length, TABLE_PAGE_SIZE);
+  const areaRows = slicePage(sortedAreas, areaPage, TABLE_PAGE_SIZE);
+  const sortedRuns = requestedRunSort
+    ? sortRows(
+        allRuns.rows,
+        (run) => {
+          if (runSort === 'where') return `${run.city} ${run.neighbourhood || ''}`;
+          if (runSort === 'credits') return run.billed;
+          if (runSort === 'saved') return run.upserted;
+          if (runSort === 'efficiency') {
+            return run.billed > 0 ? run.upserted / run.billed : null;
+          }
+          return run.created_at;
+        },
+        runDir
+      )
+    : allRuns.rows;
+  const runPage = clampPage(parsePage(params.runPage), sortedRuns.length, RUN_PAGE_SIZE);
+  const runs = slicePage(sortedRuns, runPage, RUN_PAGE_SIZE);
   const lastRun = latestRuns.rows[0];
+  const discoverQuery = {
+    q: filters.q,
+    city: filters.city,
+    status: filters.status,
+    contact: filters.contact,
+    band: filters.band,
+    digitalGap: filters.digitalGap,
+    due: filters.due,
+    sort: filters.sort,
+    dir: filters.dir,
+    page: board.page > 1 ? String(board.page) : undefined,
+    areaPage: areaPage > 1 ? String(areaPage) : undefined,
+    runPage: runPage > 1 ? String(runPage) : undefined,
+    areaSort: requestedAreaSort,
+    areaDir: requestedAreaSort ? areaDir : undefined,
+    runSort: requestedRunSort,
+    runDir: requestedRunSort ? runDir : undefined,
+  };
   const lastEfficiency =
     lastRun && lastRun.billed > 0
       ? Math.round((lastRun.upserted / lastRun.billed) * 10) / 10
@@ -204,30 +292,26 @@ export default async function LeadDiscoverPage({
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
-            <AreaAnalytics rows={areaRows} />
+            <AreaAnalytics
+              rows={areaRows}
+              sort={requestedAreaSort ? areaSort : undefined}
+              dir={areaDir}
+              hrefs={{
+                area: sortHref('/leads/discover', discoverQuery, 'area', requestedAreaSort, areaDir, AREA_SORT_DIR.area, { sort: 'areaSort', dir: 'areaDir', page: 'areaPage' }),
+                shops: sortHref('/leads/discover', discoverQuery, 'shops', requestedAreaSort, areaDir, AREA_SORT_DIR.shops, { sort: 'areaSort', dir: 'areaDir', page: 'areaPage' }),
+                digital_gap: sortHref('/leads/discover', discoverQuery, 'digital_gap', requestedAreaSort, areaDir, AREA_SORT_DIR.digital_gap, { sort: 'areaSort', dir: 'areaDir', page: 'areaPage' }),
+                high_score: sortHref('/leads/discover', discoverQuery, 'high_score', requestedAreaSort, areaDir, AREA_SORT_DIR.high_score, { sort: 'areaSort', dir: 'areaDir', page: 'areaPage' }),
+                avg_score: sortHref('/leads/discover', discoverQuery, 'avg_score', requestedAreaSort, areaDir, AREA_SORT_DIR.avg_score, { sort: 'areaSort', dir: 'areaDir', page: 'areaPage' }),
+                opportunity: sortHref('/leads/discover', discoverQuery, 'opportunity', requestedAreaSort, areaDir, AREA_SORT_DIR.opportunity, { sort: 'areaSort', dir: 'areaDir', page: 'areaPage' }),
+              }}
+            />
             <PaginationBar
               page={areaPage}
               pageSize={TABLE_PAGE_SIZE}
-              total={areas.length}
+              total={sortedAreas.length}
               noun="areas"
               hrefForPage={(nextPage) =>
-                paginationHref(
-                  '/leads/discover',
-                  {
-                    q: filters.q,
-                    city: filters.city,
-                    status: filters.status,
-                    contact: filters.contact,
-                    band: filters.band,
-                    digitalGap: filters.digitalGap,
-                    due: filters.due,
-                    sort: filters.sort,
-                    page: board.page > 1 ? String(board.page) : undefined,
-                    runPage: runBoard.page > 1 ? String(runBoard.page) : undefined,
-                  },
-                  nextPage,
-                  'areaPage'
-                )
+                paginationHref('/leads/discover', discoverQuery, nextPage, 'areaPage')
               }
             />
           </div>
@@ -240,30 +324,25 @@ export default async function LeadDiscoverPage({
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
-            <RunHistory runs={runs} />
+            <RunHistory
+              runs={runs}
+              sort={requestedRunSort ? runSort : undefined}
+              dir={runDir}
+              hrefs={{
+                when: sortHref('/leads/discover', discoverQuery, 'when', requestedRunSort, runDir, RUN_SORT_DIR.when, { sort: 'runSort', dir: 'runDir', page: 'runPage' }),
+                where: sortHref('/leads/discover', discoverQuery, 'where', requestedRunSort, runDir, RUN_SORT_DIR.where, { sort: 'runSort', dir: 'runDir', page: 'runPage' }),
+                credits: sortHref('/leads/discover', discoverQuery, 'credits', requestedRunSort, runDir, RUN_SORT_DIR.credits, { sort: 'runSort', dir: 'runDir', page: 'runPage' }),
+                saved: sortHref('/leads/discover', discoverQuery, 'saved', requestedRunSort, runDir, RUN_SORT_DIR.saved, { sort: 'runSort', dir: 'runDir', page: 'runPage' }),
+                efficiency: sortHref('/leads/discover', discoverQuery, 'efficiency', requestedRunSort, runDir, RUN_SORT_DIR.efficiency, { sort: 'runSort', dir: 'runDir', page: 'runPage' }),
+              }}
+            />
             <PaginationBar
-              page={runBoard.page}
+              page={runPage}
               pageSize={RUN_PAGE_SIZE}
-              total={runBoard.total}
+              total={sortedRuns.length}
               noun="runs"
               hrefForPage={(nextPage) =>
-                paginationHref(
-                  '/leads/discover',
-                  {
-                    q: filters.q,
-                    city: filters.city,
-                    status: filters.status,
-                    contact: filters.contact,
-                    band: filters.band,
-                    digitalGap: filters.digitalGap,
-                    due: filters.due,
-                    sort: filters.sort,
-                    page: board.page > 1 ? String(board.page) : undefined,
-                    areaPage: areaPage > 1 ? String(areaPage) : undefined,
-                  },
-                  nextPage,
-                  'runPage'
-                )
+                paginationHref('/leads/discover', discoverQuery, nextPage, 'runPage')
               }
             />
           </div>
@@ -297,7 +376,7 @@ export default async function LeadDiscoverPage({
               total={board.total}
               noun="prospects"
               hrefForPage={(nextPage) =>
-                discoverHref(filters, { areaPage, runPage: runBoard.page }, nextPage)
+                discoverHref(filters, { areaPage, runPage }, nextPage)
               }
             />
           </div>

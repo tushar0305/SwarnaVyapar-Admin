@@ -48,6 +48,7 @@ export interface Shop {
   is_suspended?: boolean;
   health_score?: number | string | null;
   last_activity_at?: string | null;
+  last_active_at?: string | null;
   created_at: string;
   subscriptions?: Subscription[];
 }

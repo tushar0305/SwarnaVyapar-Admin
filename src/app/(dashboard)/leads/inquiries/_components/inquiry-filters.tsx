@@ -17,6 +17,8 @@ export function InquiryFilters({
 }) {
   return (
     <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {filters.sort ? <input type="hidden" name="sort" value={filters.sort} /> : null}
+      {filters.dir ? <input type="hidden" name="dir" value={filters.dir} /> : null}
       <label className="text-sm text-ink-600 sm:col-span-2 lg:col-span-1">
         Search
         <input

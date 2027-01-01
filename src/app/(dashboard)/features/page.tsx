@@ -31,13 +31,38 @@ import {
   paginationHref,
   slicePage,
 } from '@/lib/pagination';
+import { SortHeader } from '../_components/sort-header';
+import { parseDir, parseSortKey, sortHref, sortRows } from '@/lib/table-sort';
 
 export const dynamic = 'force-dynamic';
+
+const FLAG_SORT_KEYS = ['feature', 'key', 'status', 'rollout'] as const;
+const FLAG_SORT_DIR: Record<(typeof FLAG_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  feature: 'asc',
+  key: 'asc',
+  status: 'desc',
+  rollout: 'desc',
+};
+
+function limitSortValue(value: number | null | undefined) {
+  if (value == null) return null;
+  if (value < 0) return Number.POSITIVE_INFINITY;
+  return value;
+}
 
 export default async function FeaturesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; overridePage?: string }>;
+  searchParams: Promise<{
+    page?: string;
+    overridePage?: string;
+    sort?: string;
+    dir?: string;
+    featureSort?: string;
+    featureDir?: string;
+    limitSort?: string;
+    limitDir?: string;
+  }>;
 }) {
   const params = await searchParams;
   const [flags, stats, overrides, plans] = await Promise.all([
@@ -47,7 +72,25 @@ export default async function FeaturesPage({
     getLivePlans().catch(() => []),
   ]);
 
-  const sortedFlags = [...flags].sort((a, b) => {
+  const requestedFlagSort = Array.isArray(params.sort) ? params.sort[0] : params.sort;
+  const flagSort = parseSortKey(requestedFlagSort, FLAG_SORT_KEYS, 'feature');
+  const flagDir = parseDir(params.dir, requestedFlagSort ? FLAG_SORT_DIR[flagSort] : 'asc');
+  const featureSortKeys = ['feature', ...plans.map((plan) => plan.id)];
+  const featureSort = parseSortKey(
+    Array.isArray(params.featureSort) ? params.featureSort[0] : params.featureSort,
+    featureSortKeys,
+    'feature'
+  );
+  const featureDir = parseDir(params.featureDir, 'asc');
+  const limitSortKeys = ['limit', ...plans.map((plan) => plan.id)];
+  const limitSort = parseSortKey(
+    Array.isArray(params.limitSort) ? params.limitSort[0] : params.limitSort,
+    limitSortKeys,
+    'limit'
+  );
+  const limitDir = parseDir(params.limitDir, limitSort === 'limit' ? 'asc' : 'desc');
+
+  const catalogFlags = [...flags].sort((a, b) => {
     const ai = PLAN_FEATURE_KEYS.indexOf(a.feature_key as (typeof PLAN_FEATURE_KEYS)[number]);
     const bi = PLAN_FEATURE_KEYS.indexOf(b.feature_key as (typeof PLAN_FEATURE_KEYS)[number]);
     if (ai === -1 && bi === -1) return a.name.localeCompare(b.name);
@@ -55,6 +98,18 @@ export default async function FeaturesPage({
     if (bi === -1) return -1;
     return ai - bi;
   });
+  const sortedFlags = requestedFlagSort
+    ? sortRows(
+        catalogFlags,
+        (flag) => {
+          if (flagSort === 'key') return flag.feature_key;
+          if (flagSort === 'status') return flag.is_enabled_globally;
+          if (flagSort === 'rollout') return flag.rollout_percentage;
+          return flag.name;
+        },
+        flagDir
+      )
+    : catalogFlags;
   const flagPage = clampPage(parsePage(params.page), sortedFlags.length, TABLE_PAGE_SIZE);
   const pageFlags = slicePage(sortedFlags, flagPage, TABLE_PAGE_SIZE);
   const overridePage = clampPage(
@@ -63,6 +118,44 @@ export default async function FeaturesPage({
     TABLE_PAGE_SIZE
   );
   const pageOverrides = slicePage(overrides, overridePage, TABLE_PAGE_SIZE);
+
+  const requestedFeatureSort = Array.isArray(params.featureSort)
+    ? params.featureSort[0]
+    : params.featureSort;
+  const requestedLimitSort = Array.isArray(params.limitSort) ? params.limitSort[0] : params.limitSort;
+  const featureKeys = requestedFeatureSort
+    ? sortRows(
+        [...PLAN_FEATURE_KEYS],
+        (key) => {
+          if (featureSort === 'feature') return PLAN_FEATURE_LABELS[key];
+          const plan = plans.find((row) => row.id === featureSort);
+          return plan ? Boolean(plan.features[key]) : PLAN_FEATURE_LABELS[key];
+        },
+        featureDir
+      )
+    : [...PLAN_FEATURE_KEYS];
+  const limitKeys = requestedLimitSort
+    ? sortRows(
+        [...PLAN_LIMIT_KEYS],
+        (key) => {
+          if (limitSort === 'limit') return PLAN_LIMIT_LABELS[key];
+          const plan = plans.find((row) => row.id === limitSort);
+          return plan ? limitSortValue(plan.limits[key]) : PLAN_LIMIT_LABELS[key];
+        },
+        limitDir
+      )
+    : [...PLAN_LIMIT_KEYS];
+
+  const sharedQuery = {
+    page: flagPage > 1 ? String(flagPage) : undefined,
+    overridePage: overridePage > 1 ? String(overridePage) : undefined,
+    sort: requestedFlagSort ? flagSort : undefined,
+    dir: requestedFlagSort ? flagDir : undefined,
+    featureSort: requestedFeatureSort || undefined,
+    featureDir: requestedFeatureSort ? featureDir : undefined,
+    limitSort: requestedLimitSort || undefined,
+    limitDir: requestedLimitSort ? limitDir : undefined,
+  };
 
   return (
     <div className="space-y-6">
@@ -91,21 +184,41 @@ export default async function FeaturesPage({
                 <table className="w-full">
                   <thead>
                     <tr className="border-b">
-                      <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                        Feature
-                      </th>
+                      <SortHeader
+                        label="Feature"
+                        href={sortHref(
+                          '/features',
+                          sharedQuery,
+                          'feature',
+                          requestedFeatureSort,
+                          featureDir,
+                          'asc',
+                          { sort: 'featureSort', dir: 'featureDir', page: 'page' }
+                        )}
+                        active={Boolean(requestedFeatureSort) && featureSort === 'feature'}
+                        dir={featureDir}
+                      />
                       {plans.map((plan) => (
-                        <th
+                        <SortHeader
                           key={plan.id}
-                          className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500"
-                        >
-                          {plan.name}
-                        </th>
+                          label={plan.name}
+                          href={sortHref(
+                            '/features',
+                            sharedQuery,
+                            plan.id,
+                            requestedFeatureSort,
+                            featureDir,
+                            'desc',
+                            { sort: 'featureSort', dir: 'featureDir', page: 'page' }
+                          )}
+                          active={Boolean(requestedFeatureSort) && featureSort === plan.id}
+                          dir={featureDir}
+                        />
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-50">
-                    {PLAN_FEATURE_KEYS.map((key) => (
+                    {featureKeys.map((key) => (
                       <tr key={key}>
                         <td className="px-3 py-2 text-sm text-ink-900">
                           <div>{PLAN_FEATURE_LABELS[key]}</div>
@@ -133,21 +246,41 @@ export default async function FeaturesPage({
                 <table className="w-full">
                   <thead>
                     <tr className="border-b">
-                      <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                        Limit
-                      </th>
+                      <SortHeader
+                        label="Limit"
+                        href={sortHref(
+                          '/features',
+                          sharedQuery,
+                          'limit',
+                          requestedLimitSort,
+                          limitDir,
+                          'asc',
+                          { sort: 'limitSort', dir: 'limitDir', page: 'page' }
+                        )}
+                        active={Boolean(requestedLimitSort) && limitSort === 'limit'}
+                        dir={limitDir}
+                      />
                       {plans.map((plan) => (
-                        <th
+                        <SortHeader
                           key={plan.id}
-                          className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500"
-                        >
-                          {plan.name}
-                        </th>
+                          label={plan.name}
+                          href={sortHref(
+                            '/features',
+                            sharedQuery,
+                            plan.id,
+                            requestedLimitSort,
+                            limitDir,
+                            'desc',
+                            { sort: 'limitSort', dir: 'limitDir', page: 'page' }
+                          )}
+                          active={Boolean(requestedLimitSort) && limitSort === plan.id}
+                          dir={limitDir}
+                        />
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ink-50">
-                    {PLAN_LIMIT_KEYS.map((key) => (
+                    {limitKeys.map((key) => (
                       <tr key={key}>
                         <td className="px-3 py-2 text-sm text-ink-900">
                           {PLAN_LIMIT_LABELS[key]}
@@ -274,6 +407,12 @@ export default async function FeaturesPage({
                     '/features',
                     {
                       page: flagPage > 1 ? String(flagPage) : undefined,
+                      sort: requestedFlagSort ? flagSort : undefined,
+                      dir: requestedFlagSort ? flagDir : undefined,
+                      featureSort: requestedFeatureSort || undefined,
+                      featureDir: requestedFeatureSort ? featureDir : undefined,
+                      limitSort: requestedLimitSort || undefined,
+                      limitDir: requestedLimitSort ? limitDir : undefined,
                     },
                     nextPage,
                     'overridePage'
@@ -304,18 +443,30 @@ export default async function FeaturesPage({
               <table className="w-full">
                 <thead>
                   <tr className="border-b">
-                    <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                      Feature
-                    </th>
-                    <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                      Key
-                    </th>
-                    <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                      Status
-                    </th>
-                    <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                      Rollout
-                    </th>
+                    <SortHeader
+                      label="Feature"
+                      href={sortHref('/features', sharedQuery, 'feature', requestedFlagSort, flagDir, FLAG_SORT_DIR.feature)}
+                      active={Boolean(requestedFlagSort) && flagSort === 'feature'}
+                      dir={flagDir}
+                    />
+                    <SortHeader
+                      label="Key"
+                      href={sortHref('/features', sharedQuery, 'key', requestedFlagSort, flagDir, FLAG_SORT_DIR.key)}
+                      active={Boolean(requestedFlagSort) && flagSort === 'key'}
+                      dir={flagDir}
+                    />
+                    <SortHeader
+                      label="Status"
+                      href={sortHref('/features', sharedQuery, 'status', requestedFlagSort, flagDir, FLAG_SORT_DIR.status)}
+                      active={Boolean(requestedFlagSort) && flagSort === 'status'}
+                      dir={flagDir}
+                    />
+                    <SortHeader
+                      label="Rollout"
+                      href={sortHref('/features', sharedQuery, 'rollout', requestedFlagSort, flagDir, FLAG_SORT_DIR.rollout)}
+                      active={Boolean(requestedFlagSort) && flagSort === 'rollout'}
+                      dir={flagDir}
+                    />
                     <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                       Actions
                     </th>
@@ -386,6 +537,12 @@ export default async function FeaturesPage({
                     '/features',
                     {
                       overridePage: overridePage > 1 ? String(overridePage) : undefined,
+                      sort: requestedFlagSort ? flagSort : undefined,
+                      dir: requestedFlagSort ? flagDir : undefined,
+                      featureSort: requestedFeatureSort || undefined,
+                      featureDir: requestedFeatureSort ? featureDir : undefined,
+                      limitSort: requestedLimitSort || undefined,
+                      limitDir: requestedLimitSort ? limitDir : undefined,
                     },
                     nextPage
                   )

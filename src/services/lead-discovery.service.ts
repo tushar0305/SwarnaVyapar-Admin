@@ -198,6 +198,13 @@ export type DiscoveryListFilters = {
   q?: string;
   page?: string;
   sort?: string;
+  dir?: string;
+  areaPage?: string;
+  runPage?: string;
+  areaSort?: string;
+  areaDir?: string;
+  runSort?: string;
+  runDir?: string;
 };
 
 export type DiscoveryRunRow = {
@@ -402,19 +409,29 @@ export async function getSerpApiUsage(): Promise<{
 
 export async function listDiscoveryRuns(
   limit = 8,
-  offset = 0
+  offset = 0,
+  sort = 'when',
+  dir: 'asc' | 'desc' = 'desc'
 ): Promise<{ rows: DiscoveryRunRow[]; total: number }> {
   await requireSalesReader();
   const supabase = getServiceRoleClient();
-  const safeLimit = Math.min(Math.max(limit, 1), 100);
+  const safeLimit = Math.min(Math.max(limit, 1), 500);
   const safeOffset = Math.max(offset, 0);
+  const runSort: Record<string, string> = {
+    when: 'created_at',
+    where: 'city',
+    credits: 'billed',
+    saved: 'upserted',
+    efficiency: 'upserted',
+  };
+  const sortColumn = runSort[sort] || 'created_at';
   const { data, error, count } = await supabase
     .from('admin_discovery_runs')
     .select(
       'id, city, area, neighbourhood, keywords, radius_km, max_pages, searched, cached, billed, fetched, in_radius, upserted, month_used, created_at',
       { count: 'exact' }
     )
-    .order('created_at', { ascending: false })
+    .order(sortColumn, { ascending: dir === 'asc', nullsFirst: false })
     .range(safeOffset, safeOffset + safeLimit - 1);
   if (error) throw new Error(error.message);
   return { rows: (data || []) as DiscoveryRunRow[], total: count ?? 0 };
@@ -763,6 +780,7 @@ export async function listDiscoveredLeads(filters: DiscoveryListFilters = {}): P
   const to = from + pageSize - 1;
 
   const sort = filters.sort || 'score';
+  const dir = filters.dir === 'asc' ? 'asc' : filters.dir === 'desc' ? 'desc' : undefined;
   let query = supabase
     .from('admin_discovered_leads')
     .select(LEAD_SELECT, { count: 'exact' })
@@ -770,11 +788,21 @@ export async function listDiscoveredLeads(filters: DiscoveryListFilters = {}): P
     .range(from, to);
 
   if (sort === 'recent') {
-    query = query.order('discovered_at', { ascending: false });
+    query = query.order('discovered_at', { ascending: dir === 'asc' });
   } else if (sort === 'follow_up') {
-    query = query.order('follow_up_at', { ascending: true, nullsFirst: false });
+    query = query.order('follow_up_at', { ascending: dir !== 'desc', nullsFirst: false });
+  } else if (sort === 'shop') {
+    query = query.order('business_name', { ascending: dir !== 'desc', nullsFirst: false });
+  } else if (sort === 'contact') {
+    query = query.order('phone', { ascending: dir !== 'desc', nullsFirst: false });
+  } else if (sort === 'pitch') {
+    query = query.order('suggested_pitch', { ascending: dir !== 'desc', nullsFirst: false });
+  } else if (sort === 'status') {
+    query = query.order('status', { ascending: dir !== 'desc', nullsFirst: false });
   } else {
-    query = query.order('score', { ascending: false }).order('discovered_at', { ascending: false });
+    query = query
+      .order('score', { ascending: dir === 'asc' })
+      .order('discovered_at', { ascending: false });
   }
 
   if (filters.city?.trim()) query = query.ilike('city', filters.city.trim());

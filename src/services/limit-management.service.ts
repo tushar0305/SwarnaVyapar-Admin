@@ -20,6 +20,8 @@ export async function getAllLimitOverrides(filters?: {
   active?: boolean;
   limit?: number;
   offset?: number;
+  sort?: string;
+  dir?: 'asc' | 'desc';
 }) {
   await requireSuperAdmin();
   const supabase = getServiceRoleClient();
@@ -36,8 +38,19 @@ export async function getAllLimitOverrides(filters?: {
       )
     `,
       { count: 'exact' }
-    )
-    .order('created_at', { ascending: false });
+    );
+
+  const overrideSort: Record<string, string> = {
+    shop: 'shop_id',
+    limit: 'limit_key',
+    value: 'override_value',
+    status: 'expires_at',
+    expires: 'expires_at',
+    reason: 'reason',
+  };
+  const sortColumn = overrideSort[filters?.sort || ''] || 'created_at';
+  const ascending = (filters?.dir || 'desc') === 'asc';
+  query = query.order(sortColumn, { ascending, nullsFirst: false });
 
   if (filters?.shopId) query = query.eq('shop_id', filters.shopId);
 

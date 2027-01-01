@@ -17,6 +17,7 @@ export function DiscoverFilters({ cities }: { cities: string[] }) {
     if (value) next.set(key, value);
     else next.delete(key);
     next.delete('page');
+    if (key === 'sort') next.delete('dir');
     startTransition(() => {
       router.push(`/leads/discover?${next.toString()}`);
     });
@@ -113,6 +114,10 @@ export function DiscoverFilters({ cities }: { cities: string[] }) {
           <option value="score">Score</option>
           <option value="recent">Newest</option>
           <option value="follow_up">Follow-up</option>
+          <option value="shop">Shop</option>
+          <option value="contact">Contact</option>
+          <option value="pitch">Pitch</option>
+          <option value="status">Status</option>
         </select>
       </label>
       <label className="flex items-center gap-2 pb-1 text-sm text-ink-600">

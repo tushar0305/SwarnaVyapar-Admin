@@ -20,6 +20,29 @@ import { PageFrame } from '../../_components/page-frame';
 import { PageHeader } from '../../_components/page-header';
 import { InquiryFilters } from './_components/inquiry-filters';
 import { PaginationBar } from '../../_components/pagination-bar';
+import { SortHeader } from '../../_components/sort-header';
+import { parseDir, parseSortKey, sortHref } from '@/lib/table-sort';
+
+const INQUIRY_SORT_KEYS = [
+  'contact',
+  'shop',
+  'phone',
+  'place',
+  'interest',
+  'status',
+  'assignee',
+  'submitted',
+] as const;
+const INQUIRY_SORT_DIR: Record<(typeof INQUIRY_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  contact: 'asc',
+  shop: 'asc',
+  phone: 'asc',
+  place: 'asc',
+  interest: 'asc',
+  status: 'asc',
+  assignee: 'asc',
+  submitted: 'desc',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -72,7 +95,16 @@ export default async function MarketingInquiriesPage({
     assigned: readParam(params.assigned),
     due: readParam(params.due),
     page: readParam(params.page),
+    sort: readParam(params.sort),
+    dir: readParam(params.dir),
   };
+  const requestedSort = filters.sort;
+  const sort = parseSortKey(requestedSort, INQUIRY_SORT_KEYS, 'submitted');
+  const dir = parseDir(filters.dir, requestedSort ? INQUIRY_SORT_DIR[sort] : 'desc');
+  if (requestedSort) {
+    filters.sort = sort;
+    filters.dir = dir;
+  }
 
   const board = await listMarketingInquiries(filters);
   const filtered = Boolean(
@@ -212,14 +244,62 @@ export default async function MarketingInquiriesPage({
                 <table className="w-full min-w-[880px] text-left text-sm">
                   <thead className="border-b border-ink-100 text-xs uppercase tracking-wide text-ink-500">
                     <tr>
-                      <th className="px-2 py-2 font-medium">Contact</th>
-                      <th className="px-2 py-2 font-medium">Shop</th>
-                      <th className="px-2 py-2 font-medium">Phone</th>
-                      <th className="px-2 py-2 font-medium">Place</th>
-                      <th className="px-2 py-2 font-medium">Interest</th>
-                      <th className="px-2 py-2 font-medium">Status</th>
-                      <th className="px-2 py-2 font-medium">Assignee</th>
-                      <th className="px-2 py-2 font-medium">Submitted</th>
+                      <SortHeader
+                        label="Contact"
+                        href={sortHref('/leads/inquiries', filters, 'contact', requestedSort, dir, INQUIRY_SORT_DIR.contact)}
+                        active={Boolean(requestedSort) && sort === 'contact'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
+                      <SortHeader
+                        label="Shop"
+                        href={sortHref('/leads/inquiries', filters, 'shop', requestedSort, dir, INQUIRY_SORT_DIR.shop)}
+                        active={Boolean(requestedSort) && sort === 'shop'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
+                      <SortHeader
+                        label="Phone"
+                        href={sortHref('/leads/inquiries', filters, 'phone', requestedSort, dir, INQUIRY_SORT_DIR.phone)}
+                        active={Boolean(requestedSort) && sort === 'phone'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
+                      <SortHeader
+                        label="Place"
+                        href={sortHref('/leads/inquiries', filters, 'place', requestedSort, dir, INQUIRY_SORT_DIR.place)}
+                        active={Boolean(requestedSort) && sort === 'place'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
+                      <SortHeader
+                        label="Interest"
+                        href={sortHref('/leads/inquiries', filters, 'interest', requestedSort, dir, INQUIRY_SORT_DIR.interest)}
+                        active={Boolean(requestedSort) && sort === 'interest'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
+                      <SortHeader
+                        label="Status"
+                        href={sortHref('/leads/inquiries', filters, 'status', requestedSort, dir, INQUIRY_SORT_DIR.status)}
+                        active={Boolean(requestedSort) && sort === 'status'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
+                      <SortHeader
+                        label="Assignee"
+                        href={sortHref('/leads/inquiries', filters, 'assignee', requestedSort, dir, INQUIRY_SORT_DIR.assignee)}
+                        active={Boolean(requestedSort) && sort === 'assignee'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
+                      <SortHeader
+                        label="Submitted"
+                        href={sortHref('/leads/inquiries', filters, 'submitted', requestedSort, dir, INQUIRY_SORT_DIR.submitted)}
+                        active={Boolean(requestedSort) && sort === 'submitted'}
+                        dir={dir}
+                        className="px-2 py-2"
+                      />
                     </tr>
                   </thead>
                   <tbody>

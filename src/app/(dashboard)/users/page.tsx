@@ -9,7 +9,18 @@ import { UserActions } from './_components/user-actions';
 import { PageHeader } from '../_components/page-header';
 import { PageSkeleton } from '../_components/page-skeleton';
 import { PaginationBar } from '../_components/pagination-bar';
+import { SortHeader } from '../_components/sort-header';
 import { loadClampedPage, parsePage, paginationHref } from '@/lib/pagination';
+import { parseDir, parseSortKey, sortHref } from '@/lib/table-sort';
+
+const USER_SORT_KEYS = ['user', 'shop', 'role', 'status', 'last_sign_in'] as const;
+const USER_SORT_DIR: Record<(typeof USER_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  user: 'asc',
+  shop: 'asc',
+  role: 'asc',
+  status: 'desc',
+  last_sign_in: 'desc',
+};
 
 interface UsersPageProps {
   searchParams: Promise<{
@@ -17,6 +28,8 @@ interface UsersPageProps {
     role?: string;
     search?: string;
     page?: string;
+    sort?: string;
+    dir?: string;
   }>;
 }
 
@@ -60,6 +73,11 @@ async function UserStats() {
 
 async function UsersTable({ searchParams }: { searchParams: UsersFilters }) {
   const requestedPage = parsePage(searchParams.page);
+  const sort = parseSortKey(searchParams.sort, USER_SORT_KEYS, 'user');
+  const dir = parseDir(
+    searchParams.dir,
+    searchParams.sort ? USER_SORT_DIR[sort] : 'desc'
+  );
   const limit = 50;
   const loaded = await loadClampedPage(requestedPage, limit, async (offset, pageSize) => {
     const result = await getAllUsers({
@@ -68,12 +86,22 @@ async function UsersTable({ searchParams }: { searchParams: UsersFilters }) {
       search: searchParams.search,
       limit: pageSize,
       offset,
+      sort: searchParams.sort ? sort : 'created_at',
+      dir: searchParams.sort ? dir : 'desc',
     });
     return { rows: result.data, total: result.count };
   });
   const users = loaded.rows;
   const count = loaded.total;
   const page = loaded.page;
+  const query = {
+    shopId: searchParams.shopId,
+    role: searchParams.role,
+    search: searchParams.search,
+    sort: searchParams.sort ? sort : undefined,
+    dir: searchParams.sort ? dir : undefined,
+  };
+  const headerSort = searchParams.sort ? sort : undefined;
 
   if (!users || users.length === 0) {
     return (
@@ -99,21 +127,43 @@ async function UsersTable({ searchParams }: { searchParams: UsersFilters }) {
             <table className="w-full">
               <thead className="bg-ink-50 border-b">
                 <tr>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    User
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Shop
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Role
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Status
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Last sign-in
-                  </th>
+                  <SortHeader
+                    label="User"
+                    href={sortHref('/users', query, 'user', headerSort, dir, USER_SORT_DIR.user)}
+                    active={headerSort === 'user'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Shop"
+                    href={sortHref('/users', query, 'shop', headerSort, dir, USER_SORT_DIR.shop)}
+                    active={headerSort === 'shop'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Role"
+                    href={sortHref('/users', query, 'role', headerSort, dir, USER_SORT_DIR.role)}
+                    active={headerSort === 'role'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Status"
+                    href={sortHref('/users', query, 'status', headerSort, dir, USER_SORT_DIR.status)}
+                    active={headerSort === 'status'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Last sign-in"
+                    href={sortHref(
+                      '/users',
+                      query,
+                      'last_sign_in',
+                      headerSort,
+                      dir,
+                      USER_SORT_DIR.last_sign_in
+                    )}
+                    active={headerSort === 'last_sign_in'}
+                    dir={dir}
+                  />
                   <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                     Actions
                   </th>
@@ -180,11 +230,7 @@ async function UsersTable({ searchParams }: { searchParams: UsersFilters }) {
         hrefForPage={(nextPage) =>
           paginationHref(
             '/users',
-            {
-              shopId: searchParams.shopId,
-              role: searchParams.role,
-              search: searchParams.search,
-            },
+            query,
             nextPage
           )
         }
@@ -215,6 +261,9 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
         </CardHeader>
         <CardContent>
           <form method="get" action="/users" className="flex gap-4">
+            {params.sort ? <input type="hidden" name="sort" value={params.sort} /> : null}
+            {params.dir ? <input type="hidden" name="dir" value={params.dir} /> : null}
+            {params.shopId ? <input type="hidden" name="shopId" value={params.shopId} /> : null}
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
               <Input

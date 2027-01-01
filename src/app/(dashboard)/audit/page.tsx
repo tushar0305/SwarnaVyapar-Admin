@@ -8,13 +8,26 @@ import { formatDateTime } from '@/lib/utils';
 import { Activity, Search } from 'lucide-react';
 import { PageHeader } from '../_components/page-header';
 import { PaginationBar } from '../_components/pagination-bar';
+import { SortHeader } from '../_components/sort-header';
 import { loadClampedPage, parsePage, paginationHref } from '@/lib/pagination';
+import { parseDir, parseSortKey, sortHref } from '@/lib/table-sort';
+
+const AUDIT_SORT_KEYS = ['timestamp', 'admin', 'action', 'target', 'details'] as const;
+const AUDIT_SORT_DIR: Record<(typeof AUDIT_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  timestamp: 'desc',
+  admin: 'asc',
+  action: 'asc',
+  target: 'asc',
+  details: 'asc',
+};
 
 interface AuditPageProps {
   searchParams: Promise<{
     action?: string;
     page?: string;
     search?: string;
+    sort?: string;
+    dir?: string;
   }>;
 }
 
@@ -22,6 +35,8 @@ type AuditFilters = Awaited<AuditPageProps['searchParams']>;
 
 async function AuditLogTable({ searchParams }: { searchParams: AuditFilters }) {
   const requestedPage = parsePage(searchParams?.page);
+  const sort = parseSortKey(searchParams?.sort, AUDIT_SORT_KEYS, 'timestamp');
+  const dir = parseDir(searchParams?.dir, AUDIT_SORT_DIR[sort]);
   const limit = 50;
   const loaded = await loadClampedPage(requestedPage, limit, async (offset, pageSize) => {
     const result = await getAuditLog({
@@ -29,12 +44,20 @@ async function AuditLogTable({ searchParams }: { searchParams: AuditFilters }) {
       search: searchParams?.search,
       limit: pageSize,
       offset,
+      sort,
+      dir,
     });
     return { rows: result.data ?? [], total: result.count ?? 0 };
   });
   const logs = loaded.rows;
   const count = loaded.total;
   const page = loaded.page;
+  const query = {
+    action: searchParams?.action,
+    search: searchParams?.search,
+    sort,
+    dir,
+  };
 
   const getActionColor = (action: string) => {
     switch (action) {
@@ -98,21 +121,36 @@ async function AuditLogTable({ searchParams }: { searchParams: AuditFilters }) {
             <table className="w-full">
               <thead className="bg-ink-50 border-b">
                 <tr>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Timestamp
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Admin
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Action
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Target
-                  </th>
-                  <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Details
-                  </th>
+                  <SortHeader
+                    label="Timestamp"
+                    href={sortHref('/audit', query, 'timestamp', sort, dir, AUDIT_SORT_DIR.timestamp)}
+                    active={sort === 'timestamp'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Admin"
+                    href={sortHref('/audit', query, 'admin', sort, dir, AUDIT_SORT_DIR.admin)}
+                    active={sort === 'admin'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Action"
+                    href={sortHref('/audit', query, 'action', sort, dir, AUDIT_SORT_DIR.action)}
+                    active={sort === 'action'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Target"
+                    href={sortHref('/audit', query, 'target', sort, dir, AUDIT_SORT_DIR.target)}
+                    active={sort === 'target'}
+                    dir={dir}
+                  />
+                  <SortHeader
+                    label="Details"
+                    href={sortHref('/audit', query, 'details', sort, dir, AUDIT_SORT_DIR.details)}
+                    active={sort === 'details'}
+                    dir={dir}
+                  />
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-ink-50">
@@ -172,7 +210,7 @@ async function AuditLogTable({ searchParams }: { searchParams: AuditFilters }) {
         hrefForPage={(nextPage) =>
           paginationHref(
             '/audit',
-            { action: searchParams?.action, search: searchParams?.search },
+            query,
             nextPage
           )
         }
@@ -199,6 +237,8 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
         </CardHeader>
         <CardContent>
           <form method="get" action="/audit" className="flex gap-4">
+            {params.sort ? <input type="hidden" name="sort" value={params.sort} /> : null}
+            {params.dir ? <input type="hidden" name="dir" value={params.dir} /> : null}
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
               <Input

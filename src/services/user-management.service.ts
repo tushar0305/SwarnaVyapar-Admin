@@ -28,9 +28,25 @@ export async function getAllUsers(filters?: {
   search?: string;
   limit?: number;
   offset?: number;
+  sort?: string;
+  dir?: 'asc' | 'desc';
 }): Promise<{ data: PlatformUserRow[]; count: number }> {
   await requireAdminPermission('manage_users');
   const supabase = getServiceRoleClient();
+
+  const userSort: Record<string, string> = {
+    user: 'email',
+    email: 'email',
+    shop: 'shop_name',
+    shop_name: 'shop_name',
+    role: 'role',
+    status: 'is_active',
+    is_active: 'is_active',
+    last_sign_in: 'last_sign_in_at',
+    last_sign_in_at: 'last_sign_in_at',
+    created: 'created_at',
+    created_at: 'created_at',
+  };
 
   const { data, error } = await supabase.rpc('admin_list_users', {
     p_search: filters?.search?.trim() || null,
@@ -38,6 +54,8 @@ export async function getAllUsers(filters?: {
     p_shop_id: filters?.shopId || null,
     p_limit: filters?.limit ?? 50,
     p_offset: filters?.offset ?? 0,
+    p_sort: userSort[filters?.sort || ''] || 'created_at',
+    p_dir: filters?.dir || 'desc',
   });
 
   if (error) throw error;

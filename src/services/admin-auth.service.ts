@@ -244,6 +244,8 @@ export async function getAuditLog(filters?: {
   search?: string;
   limit?: number;
   offset?: number;
+  sort?: string;
+  dir?: 'asc' | 'desc';
 }) {
   await requireAdminPermission('system_settings');
   const supabase = getServiceRoleClient();
@@ -259,8 +261,18 @@ export async function getAuditLog(filters?: {
       )
     `,
       { count: 'exact' }
-    )
-    .order('created_at', { ascending: false });
+    );
+
+  const auditSort: Record<string, string> = {
+    timestamp: 'created_at',
+    action: 'action',
+    target: 'target_type',
+    details: 'reason',
+    admin: 'admin_id',
+  };
+  const sortColumn = auditSort[filters?.sort || ''] || 'created_at';
+  const ascending = (filters?.dir || 'desc') === 'asc';
+  query = query.order(sortColumn, { ascending, nullsFirst: false });
 
   if (filters?.adminId) query = query.eq('admin_id', filters.adminId);
   if (filters?.targetType) query = query.eq('target_type', filters.targetType);

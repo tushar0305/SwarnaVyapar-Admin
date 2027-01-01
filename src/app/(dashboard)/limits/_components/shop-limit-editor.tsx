@@ -18,6 +18,20 @@ import {
   resetShopLimitOverride,
   type ShopLimitContext,
 } from '@/services/limit-management.service';
+import { SortHeader } from '../../_components/sort-header';
+import { nextSortState, sortRows, type SortDir } from '@/lib/table-sort';
+
+const EDITOR_SORT_KEYS = ['limit', 'plan', 'shop'] as const;
+type EditorSortKey = (typeof EDITOR_SORT_KEYS)[number];
+const EDITOR_SORT_DIR: Record<EditorSortKey, SortDir> = {
+  limit: 'asc',
+  plan: 'desc',
+  shop: 'desc',
+};
+
+function numericLimit(value: number): number {
+  return value < 0 ? Number.POSITIVE_INFINITY : value;
+}
 
 const emptyDrafts = () =>
   Object.fromEntries(PLAN_LIMIT_KEYS.map((key) => [key, ''])) as Record<PlanLimitKey, string>;
@@ -53,6 +67,8 @@ export function ShopLimitEditor({
   const [expiresAt, setExpiresAt] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingShop, setLoadingShop] = useState(false);
+  const [sort, setSort] = useState<EditorSortKey | undefined>();
+  const [dir, setDir] = useState<SortDir>('asc');
 
   useEffect(() => {
     if (!shopId) {
@@ -190,15 +206,36 @@ export function ShopLimitEditor({
             <table className="w-full">
               <thead>
                 <tr className="border-b">
-                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Limit
-                  </th>
-                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Plan
-                  </th>
-                  <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                    Shop now
-                  </th>
+                  <SortHeader
+                    label="Limit"
+                    active={sort === 'limit'}
+                    dir={dir}
+                    onClick={() => {
+                      const next = nextSortState(sort, dir, 'limit', EDITOR_SORT_DIR.limit);
+                      setSort(next.sort as EditorSortKey);
+                      setDir(next.dir);
+                    }}
+                  />
+                  <SortHeader
+                    label="Plan"
+                    active={sort === 'plan'}
+                    dir={dir}
+                    onClick={() => {
+                      const next = nextSortState(sort, dir, 'plan', EDITOR_SORT_DIR.plan);
+                      setSort(next.sort as EditorSortKey);
+                      setDir(next.dir);
+                    }}
+                  />
+                  <SortHeader
+                    label="Shop now"
+                    active={sort === 'shop'}
+                    dir={dir}
+                    onClick={() => {
+                      const next = nextSortState(sort, dir, 'shop', EDITOR_SORT_DIR.shop);
+                      setSort(next.sort as EditorSortKey);
+                      setDir(next.dir);
+                    }}
+                  />
                   <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                     New value
                   </th>
@@ -208,7 +245,24 @@ export function ShopLimitEditor({
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-50">
-                {PLAN_LIMIT_KEYS.map((key) => {
+                {(sort
+                  ? sortRows(
+                      [...PLAN_LIMIT_KEYS],
+                      (key) => {
+                        const override = context.overrides.find(
+                          (row) => row.limit_key === key && row.active
+                        );
+                        const effective = override
+                          ? override.override_value
+                          : context.planLimits[key];
+                        if (sort === 'plan') return numericLimit(context.planLimits[key]);
+                        if (sort === 'shop') return numericLimit(effective);
+                        return PLAN_LIMIT_LABELS[key];
+                      },
+                      dir
+                    )
+                  : PLAN_LIMIT_KEYS
+                ).map((key) => {
                   const override = context.overrides.find(
                     (row) => row.limit_key === key && row.active
                   );

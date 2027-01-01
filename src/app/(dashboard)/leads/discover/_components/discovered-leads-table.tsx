@@ -21,6 +21,17 @@ import {
   type DiscoveryListFilters,
 } from '@/services/lead-discovery.service';
 import { LeadDetailPanel } from './lead-detail-panel';
+import { SortHeader } from '../../../_components/sort-header';
+import { parseDir, parseSortKey, sortHref } from '@/lib/table-sort';
+
+const PROSPECT_SORT_KEYS = ['score', 'shop', 'contact', 'pitch', 'status'] as const;
+const PROSPECT_SORT_DIR: Record<(typeof PROSPECT_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  score: 'desc',
+  shop: 'asc',
+  contact: 'asc',
+  pitch: 'asc',
+  status: 'asc',
+};
 
 const field =
   'h-8 rounded-md border border-ink-300 bg-white px-2 text-xs text-ink-900';
@@ -46,6 +57,29 @@ export function DiscoveredLeadsTable({
 
   const allIds = useMemo(() => rows.map((r) => r.id), [rows]);
   const allSelected = allIds.length > 0 && allIds.every((id) => selected.has(id));
+  const requestedSort =
+    filters.sort && (PROSPECT_SORT_KEYS as readonly string[]).includes(filters.sort)
+      ? filters.sort
+      : undefined;
+  const sort = parseSortKey(requestedSort, PROSPECT_SORT_KEYS, 'score');
+  const dir = parseDir(filters.dir, requestedSort ? PROSPECT_SORT_DIR[sort] : 'desc');
+  const sortQuery = {
+    q: filters.q,
+    city: filters.city,
+    status: filters.status,
+    contact: filters.contact,
+    band: filters.band,
+    digitalGap: filters.digitalGap,
+    due: filters.due,
+    sort: requestedSort,
+    dir: requestedSort ? dir : undefined,
+    areaPage: filters.areaPage,
+    runPage: filters.runPage,
+    areaSort: filters.areaSort,
+    areaDir: filters.areaDir,
+    runSort: filters.runSort,
+    runDir: filters.runDir,
+  };
 
   function toggleAll() {
     if (allSelected) setSelected(new Set());
@@ -269,11 +303,41 @@ export function DiscoveredLeadsTable({
               <th className="px-2 py-2">
                 <input type="checkbox" checked={allSelected} onChange={toggleAll} />
               </th>
-              <th className="px-2 py-2 font-medium">Score</th>
-              <th className="px-2 py-2 font-medium">Shop</th>
-              <th className="px-2 py-2 font-medium">Contact</th>
-              <th className="px-2 py-2 font-medium">Pitch</th>
-              <th className="px-2 py-2 font-medium">Status</th>
+              <SortHeader
+                label="Score"
+                href={sortHref('/leads/discover', sortQuery, 'score', requestedSort, dir, PROSPECT_SORT_DIR.score)}
+                active={Boolean(requestedSort) && sort === 'score'}
+                dir={dir}
+                className="px-2 py-2"
+              />
+              <SortHeader
+                label="Shop"
+                href={sortHref('/leads/discover', sortQuery, 'shop', requestedSort, dir, PROSPECT_SORT_DIR.shop)}
+                active={Boolean(requestedSort) && sort === 'shop'}
+                dir={dir}
+                className="px-2 py-2"
+              />
+              <SortHeader
+                label="Contact"
+                href={sortHref('/leads/discover', sortQuery, 'contact', requestedSort, dir, PROSPECT_SORT_DIR.contact)}
+                active={Boolean(requestedSort) && sort === 'contact'}
+                dir={dir}
+                className="px-2 py-2"
+              />
+              <SortHeader
+                label="Pitch"
+                href={sortHref('/leads/discover', sortQuery, 'pitch', requestedSort, dir, PROSPECT_SORT_DIR.pitch)}
+                active={Boolean(requestedSort) && sort === 'pitch'}
+                dir={dir}
+                className="px-2 py-2"
+              />
+              <SortHeader
+                label="Status"
+                href={sortHref('/leads/discover', sortQuery, 'status', requestedSort, dir, PROSPECT_SORT_DIR.status)}
+                active={Boolean(requestedSort) && sort === 'status'}
+                dir={dir}
+                className="px-2 py-2"
+              />
               <th className="px-2 py-2 font-medium">Actions</th>
             </tr>
           </thead>

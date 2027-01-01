@@ -6,9 +6,11 @@ import type { Shop } from '@/types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { formatDate } from '@/lib/utils';
+import { formatDate, formatDateTime, getRelativeTime } from '@/lib/utils';
 import { ExternalLink, AlertCircle } from 'lucide-react';
 import { OpenShopProfile } from './open-shop-profile';
+import { SortHeader } from '../../_components/sort-header';
+import type { SortDir } from '@/lib/table-sort';
 
 function healthPercent(shop: Shop): number {
   const raw = Number(shop.health_score);
@@ -18,9 +20,12 @@ function healthPercent(shop: Shop): number {
 
 interface ShopsTableProps {
   shops: Shop[];
+  sort?: string;
+  dir?: SortDir;
+  hrefs?: Partial<Record<'shop' | 'contact' | 'status' | 'health' | 'created' | 'last_active', string>>;
 }
 
-export function ShopsTable({ shops }: ShopsTableProps) {
+export function ShopsTable({ shops, sort, dir, hrefs }: ShopsTableProps) {
   const router = useRouter();
 
   if (shops.length === 0) {
@@ -34,24 +39,15 @@ export function ShopsTable({ shops }: ShopsTableProps) {
   return (
     <div className="overflow-hidden rounded-lg border border-ink-100 bg-white">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[42rem] text-sm">
+        <table className="w-full min-w-[52rem] text-sm">
           <thead className="border-b border-ink-100 bg-sand-50/80">
             <tr>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Shop
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Contact
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Status
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Health
-              </th>
-              <th className="whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500">
-                Created
-              </th>
+              <SortHeader label="Shop" href={hrefs?.shop} active={sort === 'shop'} dir={dir} />
+              <SortHeader label="Contact" href={hrefs?.contact} active={sort === 'contact'} dir={dir} />
+              <SortHeader label="Status" href={hrefs?.status} active={sort === 'status'} dir={dir} />
+              <SortHeader label="Health" href={hrefs?.health} active={sort === 'health'} dir={dir} />
+              <SortHeader label="Created" href={hrefs?.created} active={sort === 'created'} dir={dir} />
+              <SortHeader label="Last active" href={hrefs?.last_active} active={sort === 'last_active'} dir={dir} />
               <th className="whitespace-nowrap px-3 py-2 text-right text-[11px] font-semibold uppercase tracking-wider text-ink-500">
                 Profile
               </th>
@@ -117,6 +113,12 @@ export function ShopsTable({ shops }: ShopsTableProps) {
                 </td>
                 <td className="tnum whitespace-nowrap px-3 py-2.5 text-sm text-ink-500">
                   {formatDate(shop.created_at)}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-sm text-ink-700">
+                  {shop.last_active_at ? getRelativeTime(shop.last_active_at) : 'Never'}
+                  {shop.last_active_at ? (
+                    <p className="text-xs text-ink-500">{formatDateTime(shop.last_active_at)}</p>
+                  ) : null}
                 </td>
                 <td className="px-3 py-2.5 text-right">
                   <OpenShopProfile shopId={shop.id} shopName={shop.shop_name} />

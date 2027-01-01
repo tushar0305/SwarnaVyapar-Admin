@@ -25,6 +25,17 @@ import {
   paginationHref,
   slicePage,
 } from '@/lib/pagination';
+import { SortHeader } from '../_components/sort-header';
+import { parseDir, parseSortKey, sortHref, sortRows } from '@/lib/table-sort';
+
+const SUB_SORT_KEYS = ['shop', 'plan', 'access', 'period', 'billing'] as const;
+const SUB_SORT_DIR: Record<(typeof SUB_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  shop: 'asc',
+  plan: 'asc',
+  access: 'asc',
+  period: 'asc',
+  billing: 'asc',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +73,8 @@ function subscriptionsHref(filters: {
   plan?: string;
   q?: string;
   page?: number;
+  sort?: string;
+  dir?: string;
 }) {
   return paginationHref(
     '/subscriptions',
@@ -69,6 +82,8 @@ function subscriptionsHref(filters: {
       status: filters.status && filters.status !== 'entitled' ? filters.status : undefined,
       plan: filters.plan,
       q: filters.q,
+      sort: filters.sort,
+      dir: filters.dir,
     },
     filters.page ?? 1
   );
@@ -131,6 +146,9 @@ export default async function SubscriptionsPage({
   const plan = isPlanId(planParam) ? planParam : undefined;
   const q = readParam(params.q);
   const requestedPage = parsePage(params.page);
+  const requestedSort = readParam(params.sort);
+  const sort = parseSortKey(requestedSort, SUB_SORT_KEYS, 'shop');
+  const dir = parseDir(params.dir, requestedSort ? SUB_SORT_DIR[sort] : 'asc');
 
   let subscriptions: SubscriptionRow[] = [];
   let stats = {
@@ -183,8 +201,29 @@ export default async function SubscriptionsPage({
   }
 
   const filtered = Boolean(q || plan || queue !== 'entitled');
-  const page = clampPage(requestedPage, visible.length, TABLE_PAGE_SIZE);
-  const pageRows = slicePage(visible, page, TABLE_PAGE_SIZE);
+  const sorted = requestedSort
+    ? sortRows(
+        visible,
+        (row) => {
+          if (sort === 'plan') return planDisplayName(row.plan_id);
+          if (sort === 'access') return accessLabel(row, isEntitledSubscription(row));
+          if (sort === 'period') return row.current_period_end;
+          if (sort === 'billing') return row.razorpay_subscription_id ? 'Razorpay' : 'Local only';
+          return row.shop?.shop_name || '';
+        },
+        dir
+      )
+    : visible;
+  const page = clampPage(requestedPage, sorted.length, TABLE_PAGE_SIZE);
+  const pageRows = slicePage(sorted, page, TABLE_PAGE_SIZE);
+  const hrefState = { status: queue, plan, q, sort: requestedSort ? sort : undefined, dir: requestedSort ? dir : undefined };
+  const query = {
+    status: queue !== 'entitled' ? queue : undefined,
+    plan,
+    q,
+    sort: requestedSort ? sort : undefined,
+    dir: requestedSort ? dir : undefined,
+  };
 
   return (
     <PageFrame>
@@ -253,7 +292,7 @@ export default async function SubscriptionsPage({
             {Object.entries(stats.byPlanType).map(([planId, count]) => (
               <Link
                 key={planId}
-                href={subscriptionsHref({ status: 'entitled', plan: planId, q })}
+                href={subscriptionsHref({ status: 'entitled', plan: planId, q, sort: requestedSort ? sort : undefined, dir: requestedSort ? dir : undefined })}
                 className="rounded-lg bg-ink-50 p-4 hover:bg-gold-50"
               >
                 <p className="tnum text-xl font-semibold text-gold-700">{count}</p>
@@ -269,7 +308,7 @@ export default async function SubscriptionsPage({
 
       <SectionPanel
         title="Subscription queue"
-        description={`${QUEUE_LABEL[queue]} · ${formatNumber(visible.length)} matching`}
+        description={`${QUEUE_LABEL[queue]} · ${formatNumber(sorted.length)} matching`}
         action={
           filtered ? (
             <Link href="/subscriptions" className="text-xs font-medium text-gold-700 hover:underline">
@@ -282,6 +321,8 @@ export default async function SubscriptionsPage({
           <form action="/subscriptions" className="flex w-full flex-wrap gap-2">
             {queue !== 'entitled' ? <input type="hidden" name="status" value={queue} /> : null}
             {plan ? <input type="hidden" name="plan" value={plan} /> : null}
+            {requestedSort ? <input type="hidden" name="sort" value={sort} /> : null}
+            {requestedSort ? <input type="hidden" name="dir" value={dir} /> : null}
             <input
               name="q"
               defaultValue={q ?? ''}
@@ -300,7 +341,7 @@ export default async function SubscriptionsPage({
             {QUEUE_CHIPS.map((item) => (
               <Link
                 key={item}
-                href={subscriptionsHref({ status: item, plan, q })}
+                href={subscriptionsHref({ status: item, plan, q, sort: requestedSort ? sort : undefined, dir: requestedSort ? dir : undefined })}
                 className={chipClass(queue === item)}
               >
                 {QUEUE_LABEL[item]}
@@ -309,7 +350,7 @@ export default async function SubscriptionsPage({
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
-              href={subscriptionsHref({ status: queue, q })}
+              href={subscriptionsHref({ status: queue, q, sort: requestedSort ? sort : undefined, dir: requestedSort ? dir : undefined })}
               className={chipClass(!plan)}
             >
               Any plan
@@ -317,7 +358,7 @@ export default async function SubscriptionsPage({
             {PLAN_CHIPS.map((item) => (
               <Link
                 key={item}
-                href={subscriptionsHref({ status: queue, plan: item, q })}
+                href={subscriptionsHref({ status: queue, plan: item, q, sort: requestedSort ? sort : undefined, dir: requestedSort ? dir : undefined })}
                 className={chipClass(plan === item)}
               >
                 {planDisplayName(item)}
@@ -330,7 +371,7 @@ export default async function SubscriptionsPage({
               title="Could not load subscriptions"
               description="Refresh the page. If this keeps happening, check admin access to the subscriptions table."
             />
-          ) : visible.length === 0 ? (
+          ) : sorted.length === 0 ? (
             <EmptyState
               title={
                 queue === 'entitled'
@@ -348,21 +389,41 @@ export default async function SubscriptionsPage({
               <table className="w-full">
                 <thead className="bg-ink-50">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Shop
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Plan
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Access
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Period
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Billing
-                    </th>
+                    <SortHeader
+                      label="Shop"
+                      href={sortHref('/subscriptions', query, 'shop', requestedSort ? sort : undefined, dir, SUB_SORT_DIR.shop)}
+                      active={Boolean(requestedSort) && sort === 'shop'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Plan"
+                      href={sortHref('/subscriptions', query, 'plan', requestedSort ? sort : undefined, dir, SUB_SORT_DIR.plan)}
+                      active={Boolean(requestedSort) && sort === 'plan'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Access"
+                      href={sortHref('/subscriptions', query, 'access', requestedSort ? sort : undefined, dir, SUB_SORT_DIR.access)}
+                      active={Boolean(requestedSort) && sort === 'access'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Period"
+                      href={sortHref('/subscriptions', query, 'period', requestedSort ? sort : undefined, dir, SUB_SORT_DIR.period)}
+                      active={Boolean(requestedSort) && sort === 'period'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Billing"
+                      href={sortHref('/subscriptions', query, 'billing', requestedSort ? sort : undefined, dir, SUB_SORT_DIR.billing)}
+                      active={Boolean(requestedSort) && sort === 'billing'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
                     <th className="px-4 py-3 text-right text-xs font-medium uppercase text-ink-500">
                       Action
                     </th>
@@ -443,14 +504,14 @@ export default async function SubscriptionsPage({
               </table>
             </div>
           )}
-          {!loadError && visible.length > 0 ? (
+          {!loadError && sorted.length > 0 ? (
             <PaginationBar
               page={page}
               pageSize={TABLE_PAGE_SIZE}
-              total={visible.length}
+              total={sorted.length}
               noun="subscriptions"
               hrefForPage={(nextPage) =>
-                subscriptionsHref({ status: queue, plan, q, page: nextPage })
+                subscriptionsHref({ ...hrefState, page: nextPage })
               }
             />
           ) : null}

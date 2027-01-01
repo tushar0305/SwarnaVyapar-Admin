@@ -31,6 +31,17 @@ import {
   paginationHref,
   slicePage,
 } from '@/lib/pagination';
+import { SortHeader } from '../_components/sort-header';
+import { parseDir, parseSortKey, sortHref, sortRows } from '@/lib/table-sort';
+
+const BILLING_SORT_KEYS = ['shop', 'event', 'plan', 'amount', 'date'] as const;
+const BILLING_SORT_DIR: Record<(typeof BILLING_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  shop: 'asc',
+  event: 'asc',
+  plan: 'asc',
+  amount: 'desc',
+  date: 'desc',
+};
 
 export const dynamic = 'force-dynamic';
 
@@ -54,13 +65,22 @@ function isKind(value: string | undefined): value is BillingKind {
   return Boolean(value && value in BILLING_KIND_LABEL);
 }
 
-function billingHref(filters: { kind?: string; shopId?: string; q?: string; page?: number }) {
+function billingHref(filters: {
+  kind?: string;
+  shopId?: string;
+  q?: string;
+  page?: number;
+  sort?: string;
+  dir?: string;
+}) {
   return paginationHref(
     '/billing',
     {
       kind: filters.kind && filters.kind !== 'all' ? filters.kind : undefined,
       shopId: filters.shopId,
       q: filters.q,
+      sort: filters.sort,
+      dir: filters.dir,
     },
     filters.page ?? 1
   );
@@ -91,6 +111,9 @@ export default async function BillingPage({
   const shopId = shopIdParam && isUuid(shopIdParam) ? shopIdParam : undefined;
   const q = readParam(params.q);
   const requestedPage = parsePage(params.page);
+  const requestedSort = readParam(params.sort);
+  const sort = parseSortKey(requestedSort, BILLING_SORT_KEYS, 'date');
+  const dir = parseDir(params.dir, requestedSort ? BILLING_SORT_DIR[sort] : 'desc');
 
   let payments: Awaited<ReturnType<typeof getAllPaymentHistory>> = [];
   let subscriptions: Awaited<ReturnType<typeof getAllSubscriptions>> = [];
@@ -165,8 +188,31 @@ export default async function BillingPage({
   }
 
   const filtered = Boolean(shopId || q || kind !== 'all');
-  const page = clampPage(requestedPage, visible.length, TABLE_PAGE_SIZE);
-  const pageRows = slicePage(visible, page, TABLE_PAGE_SIZE);
+  const sorted = requestedSort
+    ? sortRows(
+        visible,
+        (event) => {
+          if (sort === 'event') return billingEventLabel(event.event_type);
+          if (sort === 'plan') {
+            const planId = planIdFromPayload(event.payload);
+            return planId ? planDisplayName(planId) : null;
+          }
+          if (sort === 'amount') return amountFromPayload(event.payload);
+          if (sort === 'date') return event.created_at;
+          return event.shop?.shop_name || '';
+        },
+        dir
+      )
+    : visible;
+  const page = clampPage(requestedPage, sorted.length, TABLE_PAGE_SIZE);
+  const pageRows = slicePage(sorted, page, TABLE_PAGE_SIZE);
+  const query = {
+    kind: kind !== 'all' ? kind : undefined,
+    shopId,
+    q,
+    sort: requestedSort ? sort : undefined,
+    dir: requestedSort ? dir : undefined,
+  };
   const capturedScope = stats.hasCapturedPayments
     ? stats.paymentsMissingAmount > 0
       ? `${formatNumber(stats.capturedPaymentCount)} payment events · ${formatNumber(stats.paymentsMissingAmount)} missing amount`
@@ -309,8 +355,8 @@ export default async function BillingPage({
         title="Recent billing events"
         description={
           shopName
-            ? `${formatNumber(visible.length)} events for ${shopName}`
-            : `${formatNumber(visible.length)} of ${formatNumber(payments.length)} events in the latest window`
+            ? `${formatNumber(sorted.length)} events for ${shopName}`
+            : `${formatNumber(sorted.length)} of ${formatNumber(payments.length)} events in the latest window`
         }
         action={
           filtered ? (
@@ -324,6 +370,8 @@ export default async function BillingPage({
           <form action="/billing" className="flex w-full flex-wrap gap-2">
             {kind !== 'all' ? <input type="hidden" name="kind" value={kind} /> : null}
             {shopId ? <input type="hidden" name="shopId" value={shopId} /> : null}
+            {requestedSort ? <input type="hidden" name="sort" value={sort} /> : null}
+            {requestedSort ? <input type="hidden" name="dir" value={dir} /> : null}
             <input
               name="q"
               defaultValue={q ?? ''}
@@ -342,7 +390,7 @@ export default async function BillingPage({
             {KIND_CHIPS.map((item) => (
               <Link
                 key={item}
-                href={billingHref({ kind: item, shopId, q })}
+                href={billingHref({ kind: item, shopId, q, sort: requestedSort ? sort : undefined, dir: requestedSort ? dir : undefined })}
                 className={chipClass(kind === item)}
               >
                 {item === 'all' ? 'All events' : BILLING_KIND_LABEL[item]}
@@ -355,7 +403,7 @@ export default async function BillingPage({
               title="Could not load billing events"
               description="Refresh the page to try again."
             />
-          ) : visible.length === 0 ? (
+          ) : sorted.length === 0 ? (
             <EmptyState
               title="No billing events match these filters"
               description="Events appear when Razorpay or the shop app writes billing_events."
@@ -365,21 +413,41 @@ export default async function BillingPage({
               <table className="w-full">
                 <thead className="bg-ink-50">
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Shop
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Event
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Plan
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Amount
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-medium uppercase text-ink-500">
-                      Date
-                    </th>
+                    <SortHeader
+                      label="Shop"
+                      href={sortHref('/billing', query, 'shop', requestedSort ? sort : undefined, dir, BILLING_SORT_DIR.shop)}
+                      active={Boolean(requestedSort) && sort === 'shop'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Event"
+                      href={sortHref('/billing', query, 'event', requestedSort ? sort : undefined, dir, BILLING_SORT_DIR.event)}
+                      active={Boolean(requestedSort) && sort === 'event'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Plan"
+                      href={sortHref('/billing', query, 'plan', requestedSort ? sort : undefined, dir, BILLING_SORT_DIR.plan)}
+                      active={Boolean(requestedSort) && sort === 'plan'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Amount"
+                      href={sortHref('/billing', query, 'amount', requestedSort ? sort : undefined, dir, BILLING_SORT_DIR.amount)}
+                      active={Boolean(requestedSort) && sort === 'amount'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
+                    <SortHeader
+                      label="Date"
+                      href={sortHref('/billing', query, 'date', requestedSort ? sort : undefined, dir, BILLING_SORT_DIR.date)}
+                      active={Boolean(requestedSort) && sort === 'date'}
+                      dir={dir}
+                      className="px-4 py-3"
+                    />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-50">
@@ -440,13 +508,22 @@ export default async function BillingPage({
               </table>
             </div>
           )}
-          {!loadError && visible.length > 0 ? (
+          {!loadError && sorted.length > 0 ? (
             <PaginationBar
               page={page}
               pageSize={TABLE_PAGE_SIZE}
-              total={visible.length}
+              total={sorted.length}
               noun="events"
-              hrefForPage={(nextPage) => billingHref({ kind, shopId, q, page: nextPage })}
+              hrefForPage={(nextPage) =>
+                billingHref({
+                  kind,
+                  shopId,
+                  q,
+                  page: nextPage,
+                  sort: requestedSort ? sort : undefined,
+                  dir: requestedSort ? dir : undefined,
+                })
+              }
             />
           ) : null}
         </div>

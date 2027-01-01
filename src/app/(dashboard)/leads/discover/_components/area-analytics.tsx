@@ -1,7 +1,21 @@
 import Link from 'next/link';
 import type { AreaAnalyticsRow } from '@/lib/lead-discovery';
+import { SortHeader } from '../../../_components/sort-header';
+import type { SortDir } from '@/lib/table-sort';
 
-export function AreaAnalytics({ rows }: { rows: AreaAnalyticsRow[] }) {
+export function AreaAnalytics({
+  rows,
+  sort,
+  dir,
+  hrefs,
+}: {
+  rows: AreaAnalyticsRow[];
+  sort?: string;
+  dir?: SortDir;
+  hrefs?: Partial<
+    Record<'area' | 'shops' | 'digital_gap' | 'high_score' | 'avg_score' | 'opportunity', string>
+  >;
+}) {
   if (!rows.length) {
     return (
       <p className="text-xs text-ink-400">
@@ -15,12 +29,48 @@ export function AreaAnalytics({ rows }: { rows: AreaAnalyticsRow[] }) {
       <table className="w-full min-w-[720px] text-left text-xs">
         <thead>
           <tr className="border-b border-ink-100 text-[10px] uppercase tracking-wide text-ink-400">
-            <th className="px-2 py-2 font-medium">Area</th>
-            <th className="px-2 py-2 font-medium">Shops</th>
-            <th className="px-2 py-2 font-medium">Digital gap</th>
-            <th className="px-2 py-2 font-medium">High score</th>
-            <th className="px-2 py-2 font-medium">Avg score</th>
-            <th className="px-2 py-2 font-medium">Opportunity</th>
+            <SortHeader
+              label="Area"
+              href={hrefs?.area}
+              active={sort === 'area'}
+              dir={dir}
+              className="px-2 py-2 text-[10px]"
+            />
+            <SortHeader
+              label="Shops"
+              href={hrefs?.shops}
+              active={sort === 'shops'}
+              dir={dir}
+              className="px-2 py-2 text-[10px]"
+            />
+            <SortHeader
+              label="Digital gap"
+              href={hrefs?.digital_gap}
+              active={sort === 'digital_gap'}
+              dir={dir}
+              className="px-2 py-2 text-[10px]"
+            />
+            <SortHeader
+              label="High score"
+              href={hrefs?.high_score}
+              active={sort === 'high_score'}
+              dir={dir}
+              className="px-2 py-2 text-[10px]"
+            />
+            <SortHeader
+              label="Avg score"
+              href={hrefs?.avg_score}
+              active={sort === 'avg_score'}
+              dir={dir}
+              className="px-2 py-2 text-[10px]"
+            />
+            <SortHeader
+              label="Opportunity"
+              href={hrefs?.opportunity}
+              active={sort === 'opportunity'}
+              dir={dir}
+              className="px-2 py-2 text-[10px]"
+            />
             <th className="px-2 py-2 font-medium" />
           </tr>
         </thead>

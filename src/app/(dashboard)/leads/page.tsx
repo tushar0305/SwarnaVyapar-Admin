@@ -8,7 +8,7 @@ import {
   type LeadSortKey,
   type PipelineStatus,
 } from '@/lib/lead-score';
-import { cn, formatDate, formatDateTime, formatNumber, getRelativeTime } from '@/lib/utils';
+import { formatDate, formatDateTime, formatNumber, getRelativeTime } from '@/lib/utils';
 import {
   getLeadBoard,
   type LeadListFilters,
@@ -23,6 +23,7 @@ import { PageFrame } from '../_components/page-frame';
 import { EmptyState } from '../_components/empty-state';
 import { LeadFilters } from './_components/lead-filters';
 import { PaginationBar } from '../_components/pagination-bar';
+import { SortHeader } from '../_components/sort-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -301,26 +302,15 @@ export default async function LeadsPage({
                     <tr>
                       {TABLE_COLUMNS.map((column) => {
                         const active = filters.sort === column.key;
-                        const marker = active ? (filters.dir === 'asc' ? ' ↑' : ' ↓') : '';
                         return (
-                          <th
+                          <SortHeader
                             key={column.key}
-                            className={cn(
-                              'whitespace-nowrap px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-ink-500',
-                              column.className
-                            )}
-                          >
-                            <Link
-                              href={sortHref(filters, column.key)}
-                              className={cn(
-                                'inline-flex items-center gap-0.5 hover:text-ink-800',
-                                active && 'text-ink-800'
-                              )}
-                            >
-                              {column.label}
-                              <span aria-hidden>{marker || ' ↕'}</span>
-                            </Link>
-                          </th>
+                            label={column.label}
+                            href={sortHref(filters, column.key)}
+                            active={active}
+                            dir={filters.dir === 'asc' ? 'asc' : 'desc'}
+                            className={column.className}
+                          />
                         );
                       })}
                     </tr>

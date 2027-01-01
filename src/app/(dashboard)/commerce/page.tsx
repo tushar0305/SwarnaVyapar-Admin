@@ -15,14 +15,46 @@ import { PageFrame } from '../_components/page-frame';
 import { PageSkeleton } from '../_components/page-skeleton';
 import { EmptyState } from '../_components/empty-state';
 import { PaginationBar } from '../_components/pagination-bar';
+import { SortHeader } from '../_components/sort-header';
+import { parseDir, parseSortKey, sortHref, sortRows } from '@/lib/table-sort';
 
 export const dynamic = 'force-dynamic';
 
-async function CommerceBody({ page }: { page: number }) {
+const COMMERCE_SORT_KEYS = ['shop', 'plan', 'sales', 'collected', 'due', 'invoices'] as const;
+const COMMERCE_SORT_DIR: Record<(typeof COMMERCE_SORT_KEYS)[number], 'asc' | 'desc'> = {
+  shop: 'asc',
+  plan: 'asc',
+  sales: 'desc',
+  collected: 'desc',
+  due: 'desc',
+  invoices: 'desc',
+};
+
+async function CommerceBody({
+  page,
+  sort,
+  dir,
+}: {
+  page: number;
+  sort: (typeof COMMERCE_SORT_KEYS)[number];
+  dir: 'asc' | 'desc';
+}) {
   const data = await getCommandCenter();
-  const rows = [...data.tenants].sort((a, b) => b.gmv30d - a.gmv30d);
+  const rows = sortRows(
+    data.tenants,
+    (shop) => {
+      if (sort === 'shop') return shop.name;
+      if (sort === 'plan') return shop.plan;
+      if (sort === 'collected') return shop.collected30d;
+      if (sort === 'due') return shop.balanceDue;
+      if (sort === 'invoices') return shop.invoices30d;
+      return shop.gmv30d;
+    },
+    dir
+  );
   const safePage = clampPage(page, rows.length, TABLE_PAGE_SIZE);
   const pageRows = slicePage(rows, safePage, TABLE_PAGE_SIZE);
+  const query = { sort, dir };
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -62,12 +94,66 @@ async function CommerceBody({ page }: { page: number }) {
             <table className="w-full min-w-[720px] text-sm">
               <thead className="border-b bg-ink-50 text-left text-xs uppercase tracking-wide text-ink-500">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Shop</th>
-                  <th className="px-4 py-3 font-medium">Plan</th>
-                  <th className="px-4 py-3 text-right font-medium">Sales 30d</th>
-                  <th className="px-4 py-3 text-right font-medium">Collected</th>
-                  <th className="px-4 py-3 text-right font-medium">Due</th>
-                  <th className="px-4 py-3 text-right font-medium">Invoices</th>
+                  <SortHeader
+                    label="Shop"
+                    href={sortHref('/commerce', query, 'shop', sort, dir, COMMERCE_SORT_DIR.shop)}
+                    active={sort === 'shop'}
+                    dir={dir}
+                    className="px-4 py-3"
+                  />
+                  <SortHeader
+                    label="Plan"
+                    href={sortHref('/commerce', query, 'plan', sort, dir, COMMERCE_SORT_DIR.plan)}
+                    active={sort === 'plan'}
+                    dir={dir}
+                    className="px-4 py-3"
+                  />
+                  <SortHeader
+                    label="Sales 30d"
+                    href={sortHref('/commerce', query, 'sales', sort, dir, COMMERCE_SORT_DIR.sales)}
+                    active={sort === 'sales'}
+                    dir={dir}
+                    align="right"
+                    className="px-4 py-3"
+                  />
+                  <SortHeader
+                    label="Collected"
+                    href={sortHref(
+                      '/commerce',
+                      query,
+                      'collected',
+                      sort,
+                      dir,
+                      COMMERCE_SORT_DIR.collected
+                    )}
+                    active={sort === 'collected'}
+                    dir={dir}
+                    align="right"
+                    className="px-4 py-3"
+                  />
+                  <SortHeader
+                    label="Due"
+                    href={sortHref('/commerce', query, 'due', sort, dir, COMMERCE_SORT_DIR.due)}
+                    active={sort === 'due'}
+                    dir={dir}
+                    align="right"
+                    className="px-4 py-3"
+                  />
+                  <SortHeader
+                    label="Invoices"
+                    href={sortHref(
+                      '/commerce',
+                      query,
+                      'invoices',
+                      sort,
+                      dir,
+                      COMMERCE_SORT_DIR.invoices
+                    )}
+                    active={sort === 'invoices'}
+                    dir={dir}
+                    align="right"
+                    className="px-4 py-3"
+                  />
                   <th className="px-4 py-3 text-right font-medium">Open</th>
                 </tr>
               </thead>
@@ -113,7 +199,7 @@ async function CommerceBody({ page }: { page: number }) {
         pageSize={TABLE_PAGE_SIZE}
         total={rows.length}
         noun="shops"
-        hrefForPage={(nextPage) => paginationHref('/commerce', {}, nextPage)}
+        hrefForPage={(nextPage) => paginationHref('/commerce', query, nextPage)}
       />
     </div>
   );
@@ -122,10 +208,12 @@ async function CommerceBody({ page }: { page: number }) {
 export default async function CommercePage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; sort?: string; dir?: string }>;
 }) {
   const params = await searchParams;
   const page = parsePage(params.page);
+  const sort = parseSortKey(params.sort, COMMERCE_SORT_KEYS, 'sales');
+  const dir = parseDir(params.dir, COMMERCE_SORT_DIR[sort]);
 
   return (
     <PageFrame>
@@ -135,7 +223,7 @@ export default async function CommercePage({
         subtitle="What shops sold and collected in the last 30 days. This is customer money, not SwarnaVyapar revenue."
       />
       <Suspense fallback={<PageSkeleton hideHeader metrics={4} panels={1} />}>
-        <CommerceBody page={page} />
+        <CommerceBody page={page} sort={sort} dir={dir} />
       </Suspense>
     </PageFrame>
   );
