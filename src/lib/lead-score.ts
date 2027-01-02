@@ -40,6 +40,8 @@ export const LEAD_SORT_KEYS = [
   'last_active',
   'score',
   'status',
+  'owner',
+  'follow_up',
   'next',
   'note',
 ] as const;

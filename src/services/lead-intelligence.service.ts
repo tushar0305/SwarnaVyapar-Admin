@@ -682,6 +682,16 @@ function compareBySort(a: LeadRow, b: LeadRow, sort: LeadSortKey, dir: 'asc' | '
     case 'status':
       delta = a.pipeline.localeCompare(b.pipeline);
       break;
+    case 'owner':
+      delta = emptyLast(a.ownerName) - emptyLast(b.ownerName);
+      if (delta === 0) delta = (a.ownerName || '').localeCompare(b.ownerName || '');
+      break;
+    case 'follow_up':
+      delta = emptyLast(a.followUpAt) - emptyLast(b.followUpAt);
+      if (delta === 0) {
+        delta = new Date(a.followUpAt || 0).getTime() - new Date(b.followUpAt || 0).getTime();
+      }
+      break;
     case 'next':
       delta = a.next.label.localeCompare(b.next.label);
       break;

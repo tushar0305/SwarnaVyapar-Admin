@@ -2,19 +2,16 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
-  JOIN_LABEL,
   PIPELINE_LABEL,
-  planLabel,
   type LeadSortKey,
   type PipelineStatus,
 } from '@/lib/lead-score';
-import { formatDate, formatDateTime, formatNumber, getRelativeTime } from '@/lib/utils';
+import { formatNumber } from '@/lib/utils';
 import {
   getLeadBoard,
   type LeadListFilters,
   type LeadRow,
 } from '@/services/lead-intelligence.service';
-import { ShopLink } from '../_components/admin-access-context';
 import { getCurrentAdmin } from '@/services/admin-auth.service';
 import { isSalesOnly } from '@/lib/admin-access';
 import { Metric } from '../_components/metric';
@@ -22,8 +19,8 @@ import { PageHeader } from '../_components/page-header';
 import { PageFrame } from '../_components/page-frame';
 import { EmptyState } from '../_components/empty-state';
 import { LeadFilters } from './_components/lead-filters';
+import { LeadsBoard } from './_components/leads-board';
 import { PaginationBar } from '../_components/pagination-bar';
-import { SortHeader } from '../_components/sort-header';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +47,8 @@ const TABLE_COLUMNS: { key: LeadSortKey; label: string; className?: string }[] =
   { key: 'last_active', label: 'Last active' },
   { key: 'score', label: 'Score' },
   { key: 'status', label: 'Status' },
+  { key: 'owner', label: 'Assigned', className: 'min-w-[140px]' },
+  { key: 'follow_up', label: 'Follow-up', className: 'min-w-[180px]' },
   { key: 'note', label: 'Note', className: 'min-w-[180px]' },
   { key: 'next', label: 'Next' },
 ];
@@ -269,123 +268,15 @@ export default async function LeadsPage({
         </Card>
       ) : (
         <>
-          <ul className="space-y-2 md:hidden">
-            {board.rows.map((row) => (
-              <li key={row.id} className="rounded-lg border border-ink-100 bg-white p-3">
-                <LeadIdentity row={row} />
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Badge variant={PIPELINE_VARIANT[row.pipeline]}>{PIPELINE_LABEL[row.pipeline]}</Badge>
-                  <Badge variant={row.band === 'high' ? 'gold' : row.band === 'medium' ? 'warning' : 'secondary'}>
-                    Score {row.score}
-                  </Badge>
-                  {row.converted ? <Badge variant="success">Converted</Badge> : null}
-                </div>
-                <p className="mt-2 text-sm text-ink-800">{row.shopName || 'No shop yet'}</p>
-                <p className="text-xs text-ink-500">
-                  {row.phone || 'No phone'} · {JOIN_LABEL[row.joinSource]} · {planLabel(row.planId)}
-                </p>
-                {row.latestNote ? (
-                  <p className="mt-2 line-clamp-2 text-xs text-ink-600">{row.latestNote}</p>
-                ) : null}
-                <p className={`mt-2 text-xs ${row.next.tone === 'attention' ? 'text-amber-800' : 'text-ink-500'}`}>
-                  {row.next.label}
-                </p>
-              </li>
-            ))}
-          </ul>
-
-          <Card className="hidden md:block">
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="border-b bg-ink-50">
-                    <tr>
-                      {TABLE_COLUMNS.map((column) => {
-                        const active = filters.sort === column.key;
-                        return (
-                          <SortHeader
-                            key={column.key}
-                            label={column.label}
-                            href={sortHref(filters, column.key)}
-                            active={active}
-                            dir={filters.dir === 'asc' ? 'asc' : 'desc'}
-                            className={column.className}
-                          />
-                        );
-                      })}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ink-50 bg-white">
-                    {board.rows.map((row) => (
-                      <tr key={row.id} className="align-top hover:bg-ink-50">
-                        <td className="px-3 py-2.5">
-                          <LeadIdentity row={row} />
-                        </td>
-                        <td className="px-3 py-2.5">
-                          {row.shopId ? (
-                            <ShopLink href={`/shops/${row.shopId}`} className="text-sm text-ink-900 hover:text-gold-700">
-                              {row.shopName}
-                            </ShopLink>
-                          ) : (
-                            <p className="text-sm text-ink-700">No shop yet</p>
-                          )}
-                          <p className="text-xs text-ink-500">
-                            {row.phone || 'No phone'} · {JOIN_LABEL[row.joinSource]}
-                          </p>
-                          <p className="text-xs text-ink-500">
-                            {planLabel(row.planId)}
-                            {row.planStatus ? ` · ${row.planStatus}` : ''}
-                            {row.whatsappConnected ? ' · WhatsApp on' : ''}
-                          </p>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm text-ink-700">
-                          {formatDate(row.accountCreatedAt)}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 text-sm text-ink-700">
-                          {row.lastActiveAt ? getRelativeTime(row.lastActiveAt) : 'Never'}
-                          {row.lastActiveAt ? (
-                            <p className="text-xs text-ink-500">{formatDateTime(row.lastActiveAt)}</p>
-                          ) : null}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <Badge variant={row.band === 'high' ? 'gold' : row.band === 'medium' ? 'warning' : 'secondary'}>
-                            {row.score}
-                          </Badge>
-                          {row.converted ? (
-                            <p className="mt-1 text-[11px] text-emerald-700">Converted</p>
-                          ) : null}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <Badge variant={PIPELINE_VARIANT[row.pipeline]}>{PIPELINE_LABEL[row.pipeline]}</Badge>
-                          {row.ownerName ? <p className="mt-1 text-xs text-ink-500">{row.ownerName}</p> : null}
-                        </td>
-                        <td className="max-w-[220px] px-3 py-2.5 text-xs text-ink-600">
-                          {row.latestNote ? (
-                            <>
-                              <p className="line-clamp-3 whitespace-pre-wrap">{row.latestNote}</p>
-                              {row.latestNoteAt ? (
-                                <p className="mt-1 text-[11px] text-ink-400">
-                                  {getRelativeTime(row.latestNoteAt)}
-                                </p>
-                              ) : null}
-                            </>
-                          ) : (
-                            <span className="text-ink-400">—</span>
-                          )}
-                        </td>
-                        <td className="max-w-[220px] px-3 py-2.5 text-xs text-ink-700">
-                          <p className={row.next.tone === 'attention' ? 'text-amber-800' : undefined}>{row.next.label}</p>
-                          <Link href={`/leads/${row.id}`} className="mt-1 inline-block text-gold-700 hover:underline">
-                            Open
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
+          <LeadsBoard
+            rows={board.rows}
+            columns={TABLE_COLUMNS.map((column) => ({
+              ...column,
+              href: sortHref(filters, column.key),
+              active: filters.sort === column.key,
+              dir: filters.dir === 'asc' ? 'asc' : 'desc',
+            }))}
+          />
 
           <PaginationBar
             page={board.page}
